@@ -4,6 +4,8 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { createApp } = require('./src/app');
+const { ensureAdminFromEnv } = require('./src/accounts');
+const { cleanUsername } = require('./src/helpers');
 
 const dataDir = path.resolve(process.env.DATA_DIR || path.join(__dirname, 'data'));
 fs.mkdirSync(dataDir, { recursive: true });
@@ -20,13 +22,16 @@ function secret(envName, file, generate) {
 
 const sessionSecret = secret('SESSION_SECRET', '.session-secret', () => crypto.randomBytes(32).toString('hex'));
 
-const { app, db } = createApp({
+const { app, db, accounts } = createApp({
   dataDir,
   sessionSecret: sessionSecret.value,
   secureCookies: process.env.SECURE_COOKIES === 'true',
   liveReload: process.env.LIVE_RELOAD === '1',
 });
 if (process.env.TRUST_PROXY) app.set('trust proxy', Number(process.env.TRUST_PROXY) || 1);
+
+const adminNote = ensureAdminFromEnv(accounts, process.env, cleanUsername);
+if (adminNote) console.log(adminNote);
 
 const port = Number(process.env.PORT) || 3000;
 app.listen(port, () => {

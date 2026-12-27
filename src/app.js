@@ -43,6 +43,7 @@ function createApp({ dataDir, sessionSecret, secureCookies = false, loginAttempt
   app.locals.assetVersion = bootId;
   app.locals.liveReload = liveReload;
   app.use('/static', express.static(path.join(__dirname, '..', 'public'), { maxAge: '1h' }));
+  app.get('/healthz', (req, res) => res.set('Cache-Control', 'no-store').send('ok'));
   if (liveReload) {
     // Open pages poll this; when the id changes (the app restarted after an update) they reload.
     app.get('/__live', (req, res) => res.set('Cache-Control', 'no-store').json({ id: bootId }));

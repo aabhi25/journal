@@ -1,0 +1,36 @@
+# Render blueprint: https://render.com/docs/blueprint-spec
+# Every push to main deploys automatically. The disk keeps the database
+# (accounts, books, settings) and any photos stored on disk across deploys.
+services:
+  - type: web
+    name: little-moments
+    runtime: node
+    plan: starter            # disks need a paid plan; Render shows the price before you confirm
+    region: singapore
+    buildCommand: npm ci --no-audit --no-fund
+    startCommand: node server.js
+    healthCheckPath: /healthz
+    autoDeploy: true
+    disk:
+      name: data
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: DATA_DIR
+        value: /var/data
+      - key: SECURE_COOKIES
+        value: "true"
+      - key: TRUST_PROXY
+        value: "1"
+      - key: SESSION_SECRET
+        generateValue: true
+      # Open browser tabs refresh by themselves after each deploy. Set to 0 to turn off.
+      - key: LIVE_RELOAD
+        value: "1"
+      - key: ADMIN_USERNAME
+        value: superadmin
+      # Asked for when you create the service; typed into Render, never stored in the code.
+      - key: ADMIN_PASSWORD
+        sync: false

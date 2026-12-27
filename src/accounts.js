@@ -79,4 +79,25 @@ function makeAccounts(db) {
   };
 }
 
-module.exports = { makeAccounts, HOME, LOGIN };
+/**
+ * For hosted setups: create the superadmin from ADMIN_USERNAME / ADMIN_PASSWORD
+ * if that account doesn't exist yet. An existing account is left alone, so a
+ * password changed later in the app is never overwritten. Returns a message
+ * to log, or null when there is nothing to do.
+ */
+function ensureAdminFromEnv(accounts, env, cleanUsername) {
+  const raw = env.ADMIN_USERNAME;
+  const password = env.ADMIN_PASSWORD;
+  if (!raw || !password) return null;
+  const username = cleanUsername(raw);
+  if (!username) return `ADMIN_USERNAME "${raw}" isn't a valid username (3–32 letters, digits, dots, dashes or underscores).`;
+  const existing = accounts.find({ username });
+  if (existing) {
+    return existing.role === 'admin' ? null : `ADMIN_USERNAME "${username}" already belongs to a ${existing.role} account; no superadmin was created.`;
+  }
+  if (password.length < 8) return 'ADMIN_PASSWORD needs at least 8 characters; no superadmin was created.';
+  accounts.create({ name: 'Administrator', username, password, role: 'admin' });
+  return `Created superadmin "${username}" from ADMIN_USERNAME. Sign in at /admin/login.`;
+}
+
+module.exports = { makeAccounts, ensureAdminFromEnv, HOME, LOGIN };

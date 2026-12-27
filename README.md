@@ -30,6 +30,22 @@ Demo accounts (after `npm run seed`), all with password `demo1234`:
 
 The seed also leaves two photos waiting for mobile number `91234 56789`. Sign up as a parent with that number, or create the family from the studio, and the photos show up straight away.
 
+### Put it online (Render)
+
+Run it on the internet so you, photographers and parents can open it in any browser, with every push to GitHub going live automatically.
+
+1. Sign in at [render.com](https://render.com) with your GitHub account.
+2. Open **https://dashboard.render.com/blueprint/new** and pick the `journal` repository. Render reads `render.yaml` from it.
+3. When asked for **ADMIN_PASSWORD**, type the superadmin password. It's stored in Render, not in the code.
+4. Click **Apply** (Render shows the monthly price first; the persistent disk needs a paid plan).
+
+After a few minutes Render gives you an address like `https://little-moments.onrender.com`. Sign in at `/admin/login` with username `superadmin`. From then on every push to `main` redeploys automatically, and open browser tabs refresh by themselves when the new version is up.
+
+Notes:
+- The database lives on the service's disk (`/var/data`) and survives deploys. Set up Cloudflare R2 in **Settings** so photos are stored there.
+- The superadmin is created from `ADMIN_USERNAME` / `ADMIN_PASSWORD` only if it doesn't exist yet. Changing the password later in the app is kept; editing `ADMIN_PASSWORD` in Render does not reset it.
+- To use your own domain, add it under the service's **Settings → Custom Domains** in Render.
+
 ### Live mode: updates appear on their own
 
 On a Mac, double-click **`Start Little Moments.command`** in the project folder in Finder. Or run:

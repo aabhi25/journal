@@ -453,3 +453,19 @@ test('live mode: reload endpoint only exists when turned on; asset links carry a
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('hosted setup: superadmin from ADMIN_USERNAME / ADMIN_PASSWORD is created once and never overwritten', async () => {
+  const { ensureAdminFromEnv } = require('../src/accounts');
+  const { cleanUsername } = require('../src/helpers');
+  const a = ctx.accounts;
+  assert.equal(ensureAdminFromEnv(a, {}, cleanUsername), null, 'nothing to do without both values');
+  assert.match(ensureAdminFromEnv(a, { ADMIN_USERNAME: 'hostboss', ADMIN_PASSWORD: 'short' }, cleanUsername), /at least 8/);
+  assert.match(ensureAdminFromEnv(a, { ADMIN_USERNAME: 'HostBoss', ADMIN_PASSWORD: 'Hosted#pass1' }, cleanUsername), /Created superadmin "hostboss"/);
+  assert.equal((await new Client().login('/admin/login', 'hostboss', 'Hosted#pass1')).location, '/admin');
+
+  // A later start with a different password leaves the account alone.
+  assert.equal(ensureAdminFromEnv(a, { ADMIN_USERNAME: 'hostboss', ADMIN_PASSWORD: 'Other#pass22' }, cleanUsername), null);
+  assert.equal((await new Client().login('/admin/login', 'hostboss', 'Other#pass22')).status, 401);
+  assert.equal((await new Client().login('/admin/login', 'hostboss', 'Hosted#pass1')).status, 302);
+  assert.equal((await new Client().get('/healthz')).text, 'ok');
+});
