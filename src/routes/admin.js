@@ -49,7 +49,7 @@ module.exports = function adminRoutes({ db, settings, accounts, storage }) {
   // ---------- Dashboard + photographers ----------
   router.get('/admin', admin, (req, res) => {
     res.render('admin/dashboard', {
-      title: 'Administration',
+      title: 'Photographers',
       counts: q.counts.get(),
       photographers: q.photographers.all(),
       storageDriver: storage.active().name,
@@ -74,7 +74,7 @@ module.exports = function adminRoutes({ db, settings, accounts, storage }) {
             : accounts.conflict({ email, phone });
     if (error) {
       return res.status(400).render('admin/dashboard', {
-        title: 'Administration', counts: q.counts.get(), photographers: q.photographers.all(),
+        title: 'Photographers', counts: q.counts.get(), photographers: q.photographers.all(),
         storageDriver: storage.active().name, form, error,
       });
     }

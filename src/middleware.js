@@ -8,7 +8,7 @@ const MAX_FILES = 30;
 const MAX_FILE_MB = 25;
 
 function loadUser(db) {
-  const stmt = db.prepare(`SELECT id, name, email, phone, role, studio_name, must_change_password, created_by
+  const stmt = db.prepare(`SELECT id, name, username, email, phone, role, studio_name, must_change_password, created_by
                            FROM users WHERE id = ? AND disabled = 0`);
   return (req, res, next) => {
     req.user = req.session.userId ? stmt.get(req.session.userId) || null : null;

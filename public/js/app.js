@@ -186,4 +186,17 @@
     if (printBtn) printBtn.addEventListener('click', () => window.print());
     show(i);
   }
+
+  // ----- Superadmin sidebar on small screens -----
+  const toggle = document.querySelector('[data-nav-toggle]');
+  if (toggle) {
+    const setOpen = (open) => {
+      document.body.classList.toggle('nav-open', open);
+      toggle.setAttribute('aria-expanded', String(open));
+      if (open) document.querySelector('.sidebar .side-link')?.focus();
+    };
+    toggle.addEventListener('click', () => setOpen(!document.body.classList.contains('nav-open')));
+    document.querySelectorAll('[data-nav-close]').forEach((el) => el.addEventListener('click', () => { setOpen(false); toggle.focus(); }));
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && document.body.classList.contains('nav-open')) { setOpen(false); toggle.focus(); } });
+  }
 })();

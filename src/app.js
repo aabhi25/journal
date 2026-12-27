@@ -63,6 +63,19 @@ function createApp({ dataDir, sessionSecret, secureCookies = false, loginAttempt
     next();
   });
   app.use(mw.loadUser(db));
+  const sidebarCounts = db.prepare(`SELECT
+      (SELECT COUNT(*) FROM users WHERE role = 'parent') AS parents,
+      (SELECT COUNT(*) FROM users WHERE role = 'photographer') AS photographers`);
+  app.use((req, res, next) => {
+    if (req.user && req.user.role === 'admin' && !req.user.must_change_password) {
+      res.locals.adminShell = true;
+      res.locals.sidebar = {
+        counts: sidebarCounts.get(),
+        storage: storage.active() === storage.local ? 'Server disk' : 'Cloudflare R2',
+      };
+    }
+    next();
+  });
   app.use(mw.flash);
   app.use(mw.csrfToken);
   app.use(mw.csrfForForms);

@@ -9,7 +9,78 @@
   <script src="/static/js/app.js?v=<%= assetVersion %>" defer></script>
   <% if (liveReload) { %><script src="/static/js/live.js?v=<%= assetVersion %>" defer></script><% } %>
 </head>
-<body class="<%= locals.bodyClass || '' %>">
+<body class="<%= locals.bodyClass || '' %><%= locals.adminShell ? ' has-sidebar' : '' %>">
+<% if (locals.adminShell) { const cur = locals.path || ''; %>
+<%
+  const icon = {
+    camera: '<path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3.5"/>',
+    users: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
+    settings: '<path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/>',
+    key: '<circle cx="7.5" cy="15.5" r="5.5"/><path d="m21 2-9.6 9.6"/><path d="m15.5 7.5 3 3L22 7l-3-3"/>',
+    out: '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/>',
+    cloud: '<path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9z"/>',
+    disk: '<ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14a9 3 0 0 0 18 0V5"/><path d="M3 12a9 3 0 0 0 18 0"/>',
+    menu: '<path d="M4 6h16M4 12h16M4 18h16"/>',
+    close: '<path d="M18 6 6 18M6 6l12 12"/>',
+  };
+  const svg = (name) => '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">' + icon[name] + '</svg>';
+  const items = [
+    { href: '/admin', label: 'Photographers', icon: 'camera', count: sidebar.counts.photographers, active: cur === '/admin' || cur.startsWith('/admin/photographers') },
+    { href: '/admin/parents', label: 'Parents', icon: 'users', count: sidebar.counts.parents, active: cur.startsWith('/admin/parents') },
+  ];
+%>
+<div class="mobile-bar">
+  <button type="button" class="icon-btn nav-toggle" data-nav-toggle aria-controls="sidebar" aria-expanded="false" aria-label="Open menu"><%- svg('menu') %></button>
+  <a class="brand" href="/admin">
+    <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true"><rect x="3" y="7" width="20" height="20" rx="3" fill="#f2cc8f" transform="rotate(-8 13 17)"/><rect x="9" y="5" width="20" height="20" rx="3" fill="#e07a5f"/><circle cx="19" cy="15" r="4.5" fill="#fff8f0"/></svg>
+    <span>Little Moments</span>
+  </a>
+</div>
+<div class="sidebar-scrim" data-nav-close></div>
+<aside class="sidebar" id="sidebar" aria-label="Administration">
+  <div class="sidebar-top">
+    <a class="brand" href="/admin">
+      <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true"><rect x="3" y="7" width="20" height="20" rx="3" fill="#f2cc8f" transform="rotate(-8 13 17)"/><rect x="9" y="5" width="20" height="20" rx="3" fill="#e07a5f"/><circle cx="19" cy="15" r="4.5" fill="#fff8f0"/></svg>
+      <span>Little Moments</span>
+    </a>
+    <button type="button" class="icon-btn nav-close" data-nav-close aria-label="Close menu"><%- svg('close') %></button>
+  </div>
+  <p class="sidebar-role">Superadmin</p>
+
+  <nav class="side-nav" aria-label="Main">
+    <p class="side-label">People</p>
+    <% items.forEach((it) => { %>
+      <a href="<%= it.href %>" class="side-link<%= it.active ? ' active' : '' %>"<%= it.active ? ' aria-current=page' : '' %>>
+        <%- svg(it.icon) %><span><%= it.label %></span><span class="side-count"><%= it.count %></span>
+      </a>
+    <% }) %>
+    <p class="side-label">System</p>
+    <a href="/admin/settings" class="side-link<%= cur.startsWith('/admin/settings') ? ' active' : '' %>"<%= cur.startsWith('/admin/settings') ? ' aria-current=page' : '' %>>
+      <%- svg('settings') %><span>Settings</span>
+    </a>
+    <a href="/admin/settings" class="side-status" title="Where new photos are stored">
+      <%- svg(sidebar.storage === 'Cloudflare R2' ? 'cloud' : 'disk') %>
+      <span>Photos on <strong><%= sidebar.storage %></strong></span>
+    </a>
+  </nav>
+
+  <div class="side-account">
+    <div class="side-user">
+      <span class="avatar avatar-sm"><%= (user.name || '?').trim().charAt(0).toUpperCase() %></span>
+      <span class="side-user-text">
+        <strong><%= user.name %></strong>
+        <span><%= user.username || user.email || user.phone %></span>
+      </span>
+    </div>
+    <a href="/account/password" class="side-link side-link-sm<%= cur === '/account/password' ? ' active' : '' %>"><%- svg('key') %><span>Change password</span></a>
+    <form method="post" action="/logout">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <button class="side-link side-link-sm side-signout"><%- svg('out') %><span>Sign out</span></button>
+    </form>
+  </div>
+</aside>
+<div class="shell-main">
+<% } else { %>
 <header class="topbar">
   <div class="topbar-inner">
     <a class="brand" href="/">
@@ -42,6 +113,7 @@
     <% } %>
   </div>
 </header>
+<% } %>
 <main class="container <%= locals.mainClass || '' %>">
 <% if (locals.flash) { %>
   <div class="flash flash-<%= flash.type %>" role="status"><%= flash.message %></div>

@@ -469,3 +469,21 @@ test('hosted setup: superadmin from ADMIN_USERNAME / ADMIN_PASSWORD is created o
   assert.equal((await new Client().login('/admin/login', 'hostboss', 'Hosted#pass1')).status, 302);
   assert.equal((await new Client().get('/healthz')).text, 'ok');
 });
+
+test('superadmin pages use the left sidebar; other roles keep the top bar', async () => {
+  const { ensureAdminFromEnv } = require('../src/accounts');
+  const { cleanUsername } = require('../src/helpers');
+  ensureAdminFromEnv(ctx.accounts, { ADMIN_USERNAME: 'sidebarboss', ADMIN_PASSWORD: 'Sidebar#pass1' }, cleanUsername);
+  const c = new Client();
+  await c.login('/admin/login', 'sidebarboss', 'Sidebar#pass1');
+  for (const url of ['/admin', '/admin/parents', '/admin/settings']) {
+    const html = (await c.get(url)).text;
+    assert.match(html, /<aside class="sidebar"/, url);
+    assert.doesNotMatch(html, /<header class="topbar">/, url);
+    assert.match(html, /class="side-link active"[^>]*aria-current=page/, `${url} marks its nav item`);
+    assert.match(html, /sidebarboss/, 'username in the account area');
+  }
+  const landing = (await new Client().get('/')).text;
+  assert.match(landing, /<header class="topbar">/);
+  assert.doesNotMatch(landing, /class="sidebar"/);
+});
