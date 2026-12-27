@@ -18,7 +18,7 @@ const mw = require('./middleware');
  *   sessionSecret    signs the session cookie (and encrypts stored secrets)
  *   secureCookies    set true when served over HTTPS
  */
-function createApp({ dataDir, sessionSecret, secureCookies = false, loginAttempts = 30 }) {
+function createApp({ dataDir, sessionSecret, secureCookies = false, loginAttempts = 30, liveReload = false }) {
   const db = openDb(path.join(dataDir, 'app.db'));
   const settings = new Settings(db, sessionSecret);
   const storage = new Storage(path.join(dataDir, 'media'), settings);
@@ -38,7 +38,15 @@ function createApp({ dataDir, sessionSecret, secureCookies = false, loginAttempt
       },
     },
   }));
+  // A new value each start, added to CSS/JS links so browsers pick up changes after an update.
+  const bootId = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  app.locals.assetVersion = bootId;
+  app.locals.liveReload = liveReload;
   app.use('/static', express.static(path.join(__dirname, '..', 'public'), { maxAge: '1h' }));
+  if (liveReload) {
+    // Open pages poll this; when the id changes (the app restarted after an update) they reload.
+    app.get('/__live', (req, res) => res.set('Cache-Control', 'no-store').json({ id: bootId }));
+  }
   app.use(express.urlencoded({ extended: false, limit: '200kb' }));
   app.use(cookieSession({
     name: 'lm_session',

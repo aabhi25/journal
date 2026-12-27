@@ -24,6 +24,7 @@ const { app, db } = createApp({
   dataDir,
   sessionSecret: sessionSecret.value,
   secureCookies: process.env.SECURE_COOKIES === 'true',
+  liveReload: process.env.LIVE_RELOAD === '1',
 });
 if (process.env.TRUST_PROXY) app.set('trust proxy', Number(process.env.TRUST_PROXY) || 1);
 

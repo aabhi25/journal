@@ -30,6 +30,20 @@ Demo accounts (after `npm run seed`), all with password `demo1234`:
 
 The seed also leaves two photos waiting for mobile number `91234 56789`. Sign up as a parent with that number, or create the family from the studio, and the photos show up straight away.
 
+### Live mode: updates appear on their own
+
+On a Mac, double-click **`Start Little Moments.command`** in the project folder in Finder. Or run:
+
+```bash
+npm run live
+```
+
+This starts the app and opens it in your browser. Every 15 seconds it checks GitHub for new changes. When there are some, it downloads them, installs any new packages, restarts the app, and refreshes open browser tabs. Nothing to type after that: leave the window open, and press Ctrl+C in it to stop.
+
+If you edit files in the project folder yourself, updates pause and the window says which files. Undo those edits (or run `git stash`) and updates resume. Your data folder is never touched.
+
+The first time you double-click it, macOS may ask whether to open it: choose **Open**. If it says it can't be opened, right-click the file, choose **Open**, then confirm.
+
 ### Your superadmin account
 
 ```bash

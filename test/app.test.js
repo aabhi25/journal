@@ -431,3 +431,25 @@ test('create-admin sets up a username superadmin with a chosen password', async 
   assert.equal((await new Client().login('/admin/login', 'topboss', 'Chosen#pass1')).status, 401);
   assert.equal((await new Client().login('/admin/login', 'topboss', 'Second#pass2')).status, 302);
 });
+
+test('live mode: reload endpoint only exists when turned on; asset links carry a version', async () => {
+  assert.equal((await new Client().get('/__live')).status, 404, 'off by default');
+  const html = (await new Client().get('/login')).text;
+  assert.match(html, /\/static\/css\/style\.css\?v=\w+/);
+  assert.doesNotMatch(html, /live\.js/);
+
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lm-live-'));
+  const live = createApp({ dataDir: dir, sessionSecret: 's', liveReload: true });
+  const server = live.app.listen(0);
+  try {
+    const port = server.address().port;
+    const res = await fetch(`http://127.0.0.1:${port}/__live`);
+    assert.equal(res.status, 200);
+    assert.match((await res.json()).id, /^\w+$/);
+    assert.match(await (await fetch(`http://127.0.0.1:${port}/login`)).text(), /\/static\/js\/live\.js\?v=/);
+  } finally {
+    server.close();
+    live.db.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

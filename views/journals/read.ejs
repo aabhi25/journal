@@ -5,8 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title><%= journal.title %> · Little Moments</title>
   <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/static/css/style.css">
-  <script src="/static/js/app.js" defer></script>
+  <link rel="stylesheet" href="/static/css/style.css?v=<%= assetVersion %>">
+  <script src="/static/js/app.js?v=<%= assetVersion %>" defer></script>
+  <% if (liveReload) { %><script src="/static/js/live.js?v=<%= assetVersion %>" defer></script><% } %>
 </head>
 <body class="reader theme-<%= journal.theme %>">
 <header class="reader-bar">
