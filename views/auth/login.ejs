@@ -6,8 +6,8 @@
   <form method="post" action="<%= page.path %>" class="form">
     <input type="hidden" name="_csrf" value="<%= csrfToken %>">
     <input type="hidden" name="next" value="<%= next %>">
-    <label>Mobile number or e-mail
-      <input name="identifier" value="<%= form.identifier || '' %>" autocomplete="username" inputmode="email" placeholder="e.g. 98765 43210" required autofocus>
+    <label><%= page.label %>
+      <input name="identifier" value="<%= form.identifier || '' %>" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="<%= page.placeholder %>" required autofocus>
     </label>
     <label>Password <input type="password" name="password" autocomplete="current-password" required></label>
     <button class="btn btn-block">Sign in</button>

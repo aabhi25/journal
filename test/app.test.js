@@ -405,3 +405,29 @@ test('superadmin connects Cloudflare R2; new photos are stored there and older o
     r2.srv.close();
   }
 });
+
+test('create-admin sets up a username superadmin with a chosen password', async () => {
+  const { execFileSync } = require('child_process');
+  const script = path.join(__dirname, '..', 'scripts', 'create-admin.js');
+  const out = execFileSync(process.execPath, [script, '--username', 'TopBoss', '--set-password'], {
+    env: { ...process.env, DATA_DIR: dataDir, ADMIN_PASSWORD: 'Chosen#pass1' }, encoding: 'utf8',
+  });
+  assert.match(out, /Created superadmin topboss/);
+  assert.doesNotMatch(out, /Chosen#pass1|Temporary password/);
+  const row = ctx.db.prepare("SELECT * FROM users WHERE username = 'topboss'").get();
+  assert.equal(row.role, 'admin');
+  assert.equal(row.must_change_password, 0, 'a chosen password needs no change at sign-in');
+  assert.ok(!row.password_hash.includes('Chosen'), 'only a hash is stored');
+
+  const c = new Client();
+  assert.equal((await c.login('/admin/login', 'TOPBOSS', 'Chosen#pass1')).location, '/admin', 'username is case-insensitive');
+  assert.equal((await new Client().login('/login', 'topboss', 'Chosen#pass1')).status, 401, 'not on the parent page');
+  assert.equal((await new Client().login('/admin/login', 'topboss', 'wrong-pass1')).status, 401);
+
+  // Running it again updates the password.
+  execFileSync(process.execPath, [script, '--username', 'topboss', '--set-password'], {
+    env: { ...process.env, DATA_DIR: dataDir, ADMIN_PASSWORD: 'Second#pass2' }, encoding: 'utf8',
+  });
+  assert.equal((await new Client().login('/admin/login', 'topboss', 'Chosen#pass1')).status, 401);
+  assert.equal((await new Client().login('/admin/login', 'topboss', 'Second#pass2')).status, 302);
+});

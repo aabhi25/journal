@@ -117,6 +117,32 @@ const MIGRATIONS = [
       CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
     `);
   },
+  // 3: optional username (e.g. "superadmin") as a third way to sign in.
+  (db) => {
+    db.exec(`
+      CREATE TABLE users_new (
+        id                   INTEGER PRIMARY KEY,
+        name                 TEXT    NOT NULL,
+        username             TEXT    UNIQUE COLLATE NOCASE,
+        email                TEXT    UNIQUE COLLATE NOCASE,
+        phone                TEXT    UNIQUE,
+        password_hash        TEXT    NOT NULL,
+        role                 TEXT    NOT NULL CHECK (role IN ('parent', 'photographer', 'admin')),
+        studio_name          TEXT,
+        must_change_password INTEGER NOT NULL DEFAULT 0,
+        disabled             INTEGER NOT NULL DEFAULT 0,
+        created_by           INTEGER REFERENCES users(id) ON DELETE SET NULL,
+        created_at           TEXT    NOT NULL DEFAULT (datetime('now')),
+        CHECK (username IS NOT NULL OR email IS NOT NULL OR phone IS NOT NULL)
+      );
+      INSERT INTO users_new (id, name, email, phone, password_hash, role, studio_name,
+                             must_change_password, disabled, created_by, created_at)
+        SELECT id, name, email, phone, password_hash, role, studio_name,
+               must_change_password, disabled, created_by, created_at FROM users;
+      DROP TABLE users;
+      ALTER TABLE users_new RENAME TO users;
+    `);
+  },
 ];
 
 function migrate(db) {

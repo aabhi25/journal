@@ -81,12 +81,22 @@ function cleanPhone(v, countryCode = '') {
   return digits.length >= 8 && digits.length <= 15 ? `+${digits}` : null;
 }
 
-/** "e-mail or mobile number" field -> { email } or { phone } or null. */
+const USERNAME = /^[a-z0-9][a-z0-9._-]{2,31}$/;
+function cleanUsername(v) {
+  const u = str(v, 32).toLowerCase();
+  return USERNAME.test(u) && /[a-z]/.test(u) ? u : null;
+}
+
+/** Sign-in field -> { email }, { username } or { phone } (with .value), or null. */
 function parseIdentifier(v, countryCode) {
   const s = str(v, 254);
   if (s.includes('@')) {
     const email = cleanEmail(s);
     return email ? { email, value: email } : null;
+  }
+  if (/[a-z]/i.test(s)) {
+    const username = cleanUsername(s);
+    return username ? { username, value: username } : null;
   }
   const phone = cleanPhone(s, countryCode);
   return phone ? { phone, value: phone } : null;
@@ -133,6 +143,6 @@ const THEMES = {
 };
 
 module.exports = {
-  cleanDate, formatDate, ageOn, ageLine, str, intOrNull, cleanEmail, cleanPhone, parseIdentifier, tempPassword,
+  cleanDate, formatDate, ageOn, ageLine, str, intOrNull, cleanEmail, cleanPhone, cleanUsername, parseIdentifier, tempPassword,
   safeNext, groupByMonth, THEMES,
 };

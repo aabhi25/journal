@@ -8,9 +8,9 @@ The public site is for parents only. **Photographers** and the **superadmin** si
 |--------------|------------------|-------------------------|
 | Parent       | `/login`         | They sign up, or a photographer creates the account from their mobile number |
 | Photographer | `/studio/login`  | The superadmin creates it |
-| Superadmin   | `/admin/login`   | `npm run create-admin` on the server |
+| Superadmin   | `/admin/login`   | `npm run create-admin` on the server (with a username such as `superadmin`) |
 
-Everyone can sign in with a **mobile number or e-mail**. Accounts created by someone else get a **temporary password**, and the person must choose their own the first time they sign in.
+Everyone can sign in with a **mobile number or e-mail**. Superadmins can also have a **username**. Accounts created by someone else get a **temporary password**, and the person must choose their own the first time they sign in.
 
 ## Quick start
 
@@ -33,10 +33,15 @@ The seed also leaves two photos waiting for mobile number `91234 56789`. Sign up
 ### Your superadmin account
 
 ```bash
-npm run create-admin -- --email you@example.com --name "Your Name"
+npm run create-admin -- --username superadmin --set-password
 ```
 
-This prints a temporary password. Sign in at `/admin/login` and choose your own. Running it again for the same e-mail resets the password, which is how you get back in if you're locked out. `--phone 98765 43210` works instead of, or as well as, `--email`.
+This asks for the password twice (nothing is shown as you type or paste) and creates the account. Sign in at `/admin/login` with the username and that password. Running it again updates the password, which is how you get back in if you forget it.
+
+The password is never written to a file or the code, only stored as a secure hash in the database. Alternatives:
+- `--email you@example.com` and/or `--phone 98765 43210` instead of, or as well as, a username.
+- Leave out `--set-password` to get a temporary password that you change at first sign-in.
+- Set `ADMIN_PASSWORD` for scripted setups.
 
 ### Upgrading an existing install
 
@@ -119,7 +124,7 @@ src/routes/            auth, admin, studio (photographer), family (parent), jour
 views/                 EJS templates
 public/                CSS, JS, favicon
 scripts/seed.js        demo data
-scripts/create-admin.js  create or reset a superadmin
+scripts/create-admin.js  create a superadmin or change their password
 test/app.test.js       integration tests
 ```
 

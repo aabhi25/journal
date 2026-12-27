@@ -8,9 +8,9 @@ const { HOME, LOGIN } = require('../accounts');
 
 // The three sign-in pages. Only the parent one is linked from the public site.
 const LOGIN_PAGES = {
-  parent: { path: LOGIN.parent, heading: 'Welcome back', intro: 'Sign in to see your family’s photos.', staff: false },
-  photographer: { path: LOGIN.photographer, heading: 'Studio sign-in', intro: 'For photographers.', staff: true },
-  admin: { path: LOGIN.admin, heading: 'Administrator sign-in', intro: 'Little Moments administration.', staff: true },
+  parent: { path: LOGIN.parent, heading: 'Welcome back', intro: 'Sign in to see your family’s photos.', staff: false, label: 'Mobile number or e-mail', placeholder: 'e.g. 98765 43210' },
+  photographer: { path: LOGIN.photographer, heading: 'Studio sign-in', intro: 'For photographers.', staff: true, label: 'Mobile number or e-mail', placeholder: 'e.g. 98765 43210' },
+  admin: { path: LOGIN.admin, heading: 'Administrator sign-in', intro: 'Little Moments administration.', staff: true, label: 'Username or e-mail', placeholder: '' },
 };
 
 module.exports = function authRoutes({ db, settings, accounts, loginAttempts }) {
