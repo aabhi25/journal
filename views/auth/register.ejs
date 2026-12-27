@@ -1,0 +1,34 @@
+<%- include('../partials/head') %>
+<section class="auth-card">
+  <div class="segmented" role="tablist">
+    <a href="/register" class="<%= role === 'parent' ? 'on' : '' %>" role="tab" aria-selected="<%= role === 'parent' %>">Parent</a>
+    <a href="/register?role=photographer" class="<%= role === 'photographer' ? 'on' : '' %>" role="tab" aria-selected="<%= role === 'photographer' %>">Photographer</a>
+  </div>
+  <% if (role === 'parent') { %>
+    <h1>Create your family account</h1>
+    <p class="muted">Use the same e-mail you gave your photographer and any photos they've shared will be waiting for you.</p>
+  <% } else { %>
+    <h1>Photographer sign-up</h1>
+    <p class="muted">You'll need the invite code from the Little Moments administrator.</p>
+  <% } %>
+  <% if (error) { %><div class="flash flash-error"><%= error %></div><% } %>
+  <form method="post" action="/register" class="form">
+    <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+    <input type="hidden" name="role" value="<%= role %>">
+    <label>Your name <input name="name" value="<%= form.name || '' %>" autocomplete="name" maxlength="80" required></label>
+    <% if (role === 'photographer') { %>
+      <label>Studio name <span class="opt">optional</span><input name="studio_name" value="<%= form.studio_name || '' %>" maxlength="80"></label>
+    <% } %>
+    <label>E-mail <input type="email" name="email" value="<%= form.email || '' %>" autocomplete="email" required></label>
+    <div class="row-2">
+      <label>Password <input type="password" name="password" autocomplete="new-password" minlength="8" required></label>
+      <label>Confirm password <input type="password" name="password_confirm" autocomplete="new-password" minlength="8" required></label>
+    </div>
+    <% if (role === 'photographer') { %>
+      <label>Invite code <input name="invite_code" autocomplete="off" required></label>
+    <% } %>
+    <button class="btn btn-block">Create account</button>
+  </form>
+  <p class="muted small center">Already have an account? <a href="/login">Sign in</a></p>
+</section>
+<%- include('../partials/foot') %>

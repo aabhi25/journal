@@ -1,0 +1,19 @@
+<%- include('../partials/head') %>
+<section class="narrow">
+  <p class="crumbs"><a href="<%= child ? '/children/' + child.id : '/home' %>">← Back</a></p>
+  <h1><%= child ? 'Edit ' + child.name : 'Add a child' %></h1>
+  <% if (error) { %><div class="flash flash-error"><%= error %></div><% } %>
+  <form method="post" action="<%= child ? '/children/' + child.id : '/children' %>" class="form card">
+    <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+    <label>Name <input name="name" value="<%= form.name || '' %>" maxlength="60" required autofocus></label>
+    <label>Date of birth <span class="opt">optional — used to show their age on photos and pages</span><input type="date" name="birthdate" value="<%= form.birthdate || '' %>"></label>
+    <button class="btn"><%= child ? 'Save' : 'Add child' %></button>
+  </form>
+  <% if (child) { %>
+    <form method="post" action="/children/<%= child.id %>/delete" class="danger-zone" data-confirm="Remove <%= child.name %>'s profile? Their photos and books stay in your library.">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <button class="btn btn-danger-ghost">Remove this profile</button>
+    </form>
+  <% } %>
+</section>
+<%- include('../partials/foot') %>

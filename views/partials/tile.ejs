@@ -1,0 +1,6 @@
+<a class="tile" href="<%= href %>">
+  <img src="/media/<%= photo.id %>/thumb" alt="<%= photo.caption || 'Photo' %>" loading="lazy">
+  <% if (photo.source === 'photographer' && !photo.seen && locals.user && user.role === 'parent') { %><span class="badge badge-new">New</span><% } %>
+  <% if (photo.source === 'photographer' && locals.showSource) { %><span class="badge badge-studio" title="From your photographer">Studio</span><% } %>
+  <% if (photo.caption) { %><span class="tile-caption"><%= photo.caption %></span><% } %>
+</a>

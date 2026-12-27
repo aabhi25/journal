@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title><%= title %> · Little Moments</title>
+  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/css/style.css">
+  <script src="/static/js/app.js" defer></script>
+</head>
+<body class="<%= locals.bodyClass || '' %>">
+<header class="topbar">
+  <div class="topbar-inner">
+    <a class="brand" href="/">
+      <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true"><rect x="3" y="7" width="20" height="20" rx="3" fill="#f2cc8f" transform="rotate(-8 13 17)"/><rect x="9" y="5" width="20" height="20" rx="3" fill="#e07a5f"/><circle cx="19" cy="15" r="4.5" fill="#fff8f0"/></svg>
+      <span>Little Moments</span>
+    </a>
+    <% if (locals.user) { const cur = locals.path || ''; %>
+      <nav class="nav" aria-label="Main">
+        <% if (user.role === 'parent') { %>
+          <a href="/home" class="<%= cur === '/home' || cur.startsWith('/children') ? 'active' : '' %>">Home</a>
+          <a href="/photos" class="<%= cur.startsWith('/photos') ? 'active' : '' %>">Photos</a>
+          <a href="/journals" class="<%= cur.startsWith('/journals') ? 'active' : '' %>">Memory books</a>
+        <% } else { %>
+          <a href="/studio" class="<%= cur.startsWith('/studio') ? 'active' : '' %>">Studio</a>
+        <% } %>
+      </nav>
+      <div class="account">
+        <span class="account-name" title="<%= user.email %>"><%= user.role === 'photographer' && user.studio_name ? user.studio_name : user.name %></span>
+        <form method="post" action="/logout"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><button class="link-btn">Sign out</button></form>
+      </div>
+    <% } else { %>
+      <div class="account">
+        <a href="/login">Sign in</a>
+        <a class="btn btn-small" href="/register">Create account</a>
+      </div>
+    <% } %>
+  </div>
+</header>
+<main class="container <%= locals.mainClass || '' %>">
+<% if (locals.flash) { %>
+  <div class="flash flash-<%= flash.type %>" role="status"><%= flash.message %></div>
+<% } %>

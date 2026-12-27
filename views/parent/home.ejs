@@ -1,0 +1,64 @@
+<%- include('../partials/head') %>
+<div class="page-head">
+  <div>
+    <h1>Hello, <%= user.name.split(' ')[0] %></h1>
+    <p class="muted"><%= totals.photos || 0 %> photo<%= totals.photos === 1 ? '' : 's' %> in your family library<% if (totals.studio) { %>, <%= totals.studio %> from your photographer<% } %>.</p>
+  </div>
+  <div class="actions">
+    <a class="btn" href="/photos/upload">Upload photos</a>
+    <a class="btn btn-ghost" href="/journals/new">New memory book</a>
+  </div>
+</div>
+
+<% if (newCount) { %>
+  <a class="banner" href="/photos?source=photographer">
+    <span class="banner-icon">📸</span>
+    <span><strong><%= newCount %> new photo<%= newCount === 1 ? '' : 's' %></strong> from your photographer. Take a look!</span>
+    <span class="banner-arrow">→</span>
+  </a>
+<% } %>
+
+<section class="section">
+  <div class="section-head"><h2>Your children</h2><a href="/children/new">+ Add a child</a></div>
+  <% if (!children.length) { %>
+    <div class="empty">
+      <p>Add your children to tag photos and see a timeline for each of them.</p>
+      <a class="btn" href="/children/new">Add your first child</a>
+    </div>
+  <% } else { %>
+    <div class="child-cards">
+      <% children.forEach(function (c) { %>
+        <a class="child-card" href="/children/<%= c.id %>">
+          <%- include('../partials/avatar', { coverId: c.cover_id, name: c.name, size: 'lg' }) %>
+          <span class="child-name"><%= c.name %></span>
+          <% if (c.birthdate) { %><span class="muted small"><%= ageOn(c.birthdate) || 'Arriving soon' %></span><% } %>
+          <span class="pill"><%= c.photo_count %> photo<%= c.photo_count === 1 ? '' : 's' %></span>
+        </a>
+      <% }) %>
+      <a class="child-card child-card-add" href="/children/new"><span class="avatar avatar-lg">+</span><span>Add a child</span></a>
+    </div>
+  <% } %>
+</section>
+
+<% if (studioPhotos.length) { %>
+  <section class="section">
+    <div class="section-head"><h2>From your photographer</h2><a href="/photos?source=photographer">See all</a></div>
+    <div class="grid grid-strip">
+      <% studioPhotos.forEach(function (p) { %><%- include('../partials/tile', { photo: p, href: '/photos/' + p.id }) %><% }) %>
+    </div>
+  </section>
+<% } %>
+
+<section class="section">
+  <div class="section-head"><h2>Memory books</h2><a href="/journals">All books</a></div>
+  <div class="book-cards">
+    <% journals.forEach(function (j) { %>
+      <a class="book-card theme-<%= j.theme %>" href="/journals/<%= j.id %>">
+        <span class="book-cover"><% if (j.cover_photo_id) { %><img src="/media/<%= j.cover_photo_id %>/thumb" alt=""><% } %><span class="book-title"><%= j.title %></span></span>
+        <span class="muted small"><%= j.page_count %> page<%= j.page_count === 1 ? '' : 's' %><% if (j.child_name) { %> · <%= j.child_name %><% } %></span>
+      </a>
+    <% }) %>
+    <a class="book-card book-card-add" href="/journals/new"><span class="book-cover"><span class="book-title">+ Start a new book</span></span><span class="muted small">Collect photos &amp; stories</span></a>
+  </div>
+</section>
+<%- include('../partials/foot') %>

@@ -1,0 +1,75 @@
+<%- include('../partials/head') %>
+<p class="crumbs"><a href="/journals">← Memory books</a></p>
+<div class="page-head">
+  <div>
+    <h1><%= journal.title %></h1>
+    <p class="muted"><% if (journal.subtitle) { %><%= journal.subtitle %> · <% } %><%= pages.length %> page<%= pages.length === 1 ? '' : 's' %><% if (journal.child_name) { %> · <%= journal.child_name %><% } %></p>
+  </div>
+  <div class="actions">
+    <a class="btn btn-ghost" href="/journals/<%= journal.id %>/read">Read book</a>
+    <a class="btn" href="/journals/<%= journal.id %>/pages/new">Add page</a>
+  </div>
+</div>
+
+<div class="editor">
+  <section id="pages" class="page-list">
+    <% if (!pages.length) { %>
+      <div class="empty">
+        <p>This book has no pages yet. Each page can hold a few photos and the story behind them.</p>
+        <a class="btn" href="/journals/<%= journal.id %>/pages/new">Add the first page</a>
+      </div>
+    <% } %>
+    <% pages.forEach(function (pg, i) { %>
+      <article class="page-row" id="page-<%= pg.id %>">
+        <span class="page-num"><%= i + 1 %></span>
+        <div class="page-thumbs">
+          <% pg.photos.slice(0, 3).forEach(function (ph) { %><img src="/media/<%= ph.id %>/thumb" alt=""><% }) %>
+          <% if (!pg.photos.length) { %><span class="page-thumb-text">Aa</span><% } %>
+        </div>
+        <div class="page-info">
+          <strong><%= pg.title || 'Untitled page' %></strong>
+          <span class="muted small"><%= formatDate(pg.memory_date) %><% if (pg.photos.length) { %><%= pg.memory_date ? ' · ' : '' %><%= pg.photos.length %> photo<%= pg.photos.length === 1 ? '' : 's' %><% } %></span>
+          <% if (pg.body) { %><span class="excerpt"><%= pg.body.slice(0, 140) %><%= pg.body.length > 140 ? '…' : '' %></span><% } %>
+        </div>
+        <div class="page-actions">
+          <form method="post" action="/journals/<%= journal.id %>/pages/<%= pg.id %>/move"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><input type="hidden" name="dir" value="up"><button class="icon-btn" title="Move up" aria-label="Move page up" <%= i === 0 ? 'disabled' : '' %>>↑</button></form>
+          <form method="post" action="/journals/<%= journal.id %>/pages/<%= pg.id %>/move"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><input type="hidden" name="dir" value="down"><button class="icon-btn" title="Move down" aria-label="Move page down" <%= i === pages.length - 1 ? 'disabled' : '' %>>↓</button></form>
+          <a class="btn btn-ghost btn-small" href="/journals/<%= journal.id %>/pages/<%= pg.id %>/edit">Edit</a>
+          <form method="post" action="/journals/<%= journal.id %>/pages/<%= pg.id %>/delete" data-confirm="Remove this page? The photos stay in your library."><input type="hidden" name="_csrf" value="<%= csrfToken %>"><button class="icon-btn danger" title="Remove page" aria-label="Remove page">✕</button></form>
+        </div>
+      </article>
+    <% }) %>
+    <% if (pages.length) { %><a class="add-page" href="/journals/<%= journal.id %>/pages/new">+ Add another page</a><% } %>
+  </section>
+
+  <aside class="editor-side">
+    <form method="post" action="/journals/<%= journal.id %>" class="form card">
+      <h3>Book details</h3>
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <label>Title <input name="title" value="<%= journal.title %>" maxlength="120" required></label>
+      <label>Subtitle <input name="subtitle" value="<%= journal.subtitle %>" maxlength="200"></label>
+      <label>Whose book is it?
+        <select name="child_id">
+          <option value="">The whole family</option>
+          <% children.forEach(function (c) { %><option value="<%= c.id %>" <%= journal.child_id === c.id ? 'selected' : '' %>><%= c.name %></option><% }) %>
+        </select>
+      </label>
+      <%- include('../partials/theme-picker', { current: journal.theme }) %>
+      <fieldset>
+        <legend>Cover photo</legend>
+        <div class="cover-picker">
+          <label class="cover-opt cover-none"><input type="radio" name="cover_photo_id" value="" <%= !journal.cover_photo_id ? 'checked' : '' %>><span>None</span></label>
+          <% coverChoices.forEach(function (p) { %>
+            <label class="cover-opt"><input type="radio" name="cover_photo_id" value="<%= p.id %>" <%= journal.cover_photo_id === p.id ? 'checked' : '' %>><img src="/media/<%= p.id %>/thumb" alt="" loading="lazy"></label>
+          <% }) %>
+        </div>
+      </fieldset>
+      <button class="btn btn-small">Save details</button>
+    </form>
+    <form method="post" action="/journals/<%= journal.id %>/delete" class="danger-zone" data-confirm="Delete “<%= journal.title %>” and all its pages? Your photos stay in your library.">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <button class="btn btn-danger-ghost btn-small">Delete this book</button>
+    </form>
+  </aside>
+</div>
+<%- include('../partials/foot') %>

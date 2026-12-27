@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title><%= journal.title %> · Little Moments</title>
+  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/css/style.css">
+  <script src="/static/js/app.js" defer></script>
+</head>
+<body class="reader theme-<%= journal.theme %>">
+<header class="reader-bar">
+  <a href="/journals/<%= journal.id %>">← Edit book</a>
+  <span class="reader-count" data-reader-count></span>
+  <button class="link-btn" data-print>Print / save as PDF</button>
+</header>
+<div class="book" data-book>
+  <section class="leaf cover-leaf">
+    <div class="leaf-inner">
+      <% if (journal.cover_photo_id) { %><img class="cover-photo" src="/media/<%= journal.cover_photo_id %>/display" alt=""><% } %>
+      <h1 class="cover-title"><%= journal.title %></h1>
+      <% if (journal.subtitle) { %><p class="cover-sub"><%= journal.subtitle %></p><% } %>
+      <% if (journal.child_name) { %><p class="cover-child">A book about <%= journal.child_name %></p><% } %>
+    </div>
+  </section>
+  <% pages.forEach(function (pg, i) { %>
+    <section class="leaf">
+      <div class="leaf-inner">
+        <% if (pg.photos.length) { %>
+          <div class="leaf-photos n<%= pg.photos.length %>">
+            <% pg.photos.forEach(function (ph) { %><img src="/media/<%= ph.id %>/display" alt="<%= ph.caption || '' %>" loading="lazy"><% }) %>
+          </div>
+        <% } %>
+        <div class="leaf-text <%= pg.photos.length ? '' : 'text-only' %>">
+          <% if (pg.memory_date) { %>
+            <p class="leaf-date"><%= formatDate(pg.memory_date) %><% const age = ageLine(journal.child_name, journal.child_birthdate, pg.memory_date); if (age) { %> · <%= age %><% } %></p>
+          <% } %>
+          <% if (pg.title) { %><h2><%= pg.title %></h2><% } %>
+          <% if (pg.body) { %><div class="leaf-body"><% pg.body.split(/\n{2,}/).forEach(function (para) { %><p><%= para %></p><% }) %></div><% } %>
+        </div>
+        <span class="folio"><%= i + 1 %></span>
+      </div>
+    </section>
+  <% }) %>
+  <section class="leaf end-leaf">
+    <div class="leaf-inner">
+      <p class="end-mark">✿</p>
+      <p class="end-text"><%= pages.length ? 'To be continued…' : 'This book is waiting for its first page.' %></p>
+      <% if (!pages.length) { %><a class="btn" href="/journals/<%= journal.id %>/pages/new">Add a page</a><% } %>
+    </div>
+  </section>
+</div>
+<nav class="reader-nav">
+  <button class="turn" data-turn="-1" aria-label="Previous page">‹</button>
+  <button class="turn" data-turn="1" aria-label="Next page">›</button>
+</nav>
+</body>
+</html>

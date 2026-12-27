@@ -1,0 +1,36 @@
+<%- include('partials/head', { bodyClass: 'landing' }) %>
+<section class="hero">
+  <div class="hero-copy">
+    <p class="eyebrow">For families &amp; their photographers</p>
+    <h1>Every little moment,<br>beautifully kept.</h1>
+    <p class="lead">Your photographer delivers their shots straight to your family library. Add your own photos, keep them organised by child, and turn them into memory books you'll treasure.</p>
+    <div class="hero-actions">
+      <a class="btn btn-lg" href="/register">I'm a parent</a>
+      <a class="btn btn-lg btn-ghost" href="/register?role=photographer">I'm a photographer</a>
+    </div>
+    <p class="muted small">Already have an account? <a href="/login">Sign in</a></p>
+  </div>
+  <div class="hero-art" aria-hidden="true">
+    <div class="polaroid p1"><div class="ph g1"></div></div>
+    <div class="polaroid p2"><div class="ph g2"></div></div>
+    <div class="polaroid p3"><div class="ph g3"></div><span>Birthday #2</span></div>
+  </div>
+</section>
+<section class="features">
+  <div class="feature">
+    <div class="feature-icon">📷</div>
+    <h3>Delivered by your photographer</h3>
+    <p>Photographers upload a session and assign it to your family. The photos land in your library, ready to view and download.</p>
+  </div>
+  <div class="feature">
+    <div class="feature-icon">🧸</div>
+    <h3>Your own uploads, by child</h3>
+    <p>Add the everyday snapshots too. Tag each photo with a child and see a timeline of how they've grown.</p>
+  </div>
+  <div class="feature">
+    <div class="feature-icon">📖</div>
+    <h3>Memory books</h3>
+    <p>Put photos and stories together, page by page, into a book you can flip through, share at the table or print.</p>
+  </div>
+</section>
+<%- include('partials/foot') %>

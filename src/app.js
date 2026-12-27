@@ -1,0 +1,82 @@
+'use strict';
+
+const path = require('path');
+const express = require('express');
+const helmet = require('helmet');
+const cookieSession = require('cookie-session');
+
+const { openDb } = require('./db');
+const { Storage } = require('./storage');
+const helpers = require('./helpers');
+const mw = require('./middleware');
+
+/**
+ * Build the Express app. Options:
+ *   dataDir          where app.db and media/ live
+ *   sessionSecret    signs the session cookie
+ *   photographerCode invite code required to create a photographer account
+ *   secureCookies    set true when served over HTTPS
+ */
+function createApp({ dataDir, sessionSecret, photographerCode, secureCookies = false }) {
+  const db = openDb(path.join(dataDir, 'app.db'));
+  const storage = new Storage(path.join(dataDir, 'media'));
+  const ctx = { db, storage, photographerCode };
+
+  const app = express();
+  app.set('view engine', 'ejs');
+  app.set('views', path.join(__dirname, '..', 'views'));
+  app.disable('x-powered-by');
+
+  app.use(helmet({
+    contentSecurityPolicy: {
+      directives: {
+        'img-src': ["'self'", 'data:', 'blob:'],
+        'upgrade-insecure-requests': secureCookies ? [] : null,
+      },
+    },
+  }));
+  app.use('/static', express.static(path.join(__dirname, '..', 'public'), { maxAge: '1h' }));
+  app.use(express.urlencoded({ extended: false, limit: '200kb' }));
+  app.use(cookieSession({
+    name: 'lm_session',
+    keys: [sessionSecret],
+    httpOnly: true,
+    sameSite: 'lax',
+    secure: secureCookies,
+    maxAge: 30 * 24 * 60 * 60 * 1000,
+  }));
+
+  app.use((req, res, next) => {
+    Object.assign(res.locals, helpers, { path: req.path, query: req.query });
+    next();
+  });
+  app.use(mw.loadUser(db));
+  app.use(mw.flash);
+  app.use(mw.csrfToken);
+  app.use(mw.csrfForForms);
+
+  app.get('/', (req, res) => {
+    if (req.user) return res.redirect(req.user.role === 'photographer' ? '/studio' : '/home');
+    res.render('landing', { title: 'Little Moments' });
+  });
+
+  app.use(require('./routes/auth')(ctx));
+  app.use(require('./routes/media')(ctx));
+  app.use(require('./routes/studio')(ctx));
+  app.use(require('./routes/family')(ctx));
+  app.use(require('./routes/journals')(ctx));
+
+  app.use((req, res) => {
+    res.status(404).render('error', { title: 'Page not found', message: "We couldn't find that page." });
+  });
+
+  // eslint-disable-next-line no-unused-vars
+  app.use((err, req, res, next) => {
+    console.error(err);
+    res.status(500).render('error', { title: 'Something went wrong', message: 'Please try again in a moment.' });
+  });
+
+  return { app, db, storage };
+}
+
+module.exports = { createApp };

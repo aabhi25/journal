@@ -1,0 +1,23 @@
+<% if (!groups.length) { %>
+  <div class="empty">
+    <p><%= locals.emptyText || 'No photos here yet.' %></p>
+    <% if (locals.emptyAction) { %><a class="btn" href="<%= emptyAction.href %>"><%= emptyAction.label %></a><% } %>
+  </div>
+<% } %>
+<% groups.forEach(function (g) { %>
+  <section class="month">
+    <h3 class="month-label"><%= g.label %></h3>
+    <div class="grid">
+      <% g.photos.forEach(function (p) { %>
+        <%- include('tile', { photo: p, href: '/photos/' + p.id, showSource: true }) %>
+      <% }) %>
+    </div>
+  </section>
+<% }) %>
+<% if (page > 1 || hasMore) { %>
+  <nav class="pager">
+    <% const qs = (n) => { const u = new URLSearchParams(query); u.set('page', n); return '?' + u.toString(); }; %>
+    <% if (page > 1) { %><a class="btn btn-ghost" href="<%= qs(page - 1) %>">← Newer</a><% } %>
+    <% if (hasMore) { %><a class="btn btn-ghost" href="<%= qs(page + 1) %>">Older →</a><% } %>
+  </nav>
+<% } %>

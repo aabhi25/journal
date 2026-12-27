@@ -1,0 +1,9 @@
+<fieldset class="themes">
+  <legend>Book style</legend>
+  <% Object.keys(THEMES).forEach(function (key) { %>
+    <label class="swatch theme-<%= key %>">
+      <input type="radio" name="theme" value="<%= key %>" <%= (current || 'classic') === key ? 'checked' : '' %>>
+      <span class="swatch-chip"></span><span><%= THEMES[key] %></span>
+    </label>
+  <% }) %>
+</fieldset>

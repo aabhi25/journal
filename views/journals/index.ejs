@@ -1,0 +1,28 @@
+<%- include('../partials/head') %>
+<div class="page-head">
+  <div>
+    <h1>Memory books</h1>
+    <p class="muted">Turn photos and stories into books, one page at a time.</p>
+  </div>
+  <div class="actions"><a class="btn" href="/journals/new">New memory book</a></div>
+</div>
+<% if (!journals.length) { %>
+  <div class="empty">
+    <p>No books yet. Start with something like “Emma’s first year” or “Summer 2026”.</p>
+    <a class="btn" href="/journals/new">Create your first book</a>
+  </div>
+<% } else { %>
+  <div class="book-cards">
+    <% journals.forEach(function (j) { %>
+      <div class="book-card theme-<%= j.theme %>">
+        <a class="book-cover" href="/journals/<%= j.id %>/read" title="Read">
+          <% if (j.cover_id) { %><img src="/media/<%= j.cover_id %>/thumb" alt=""><% } %>
+          <span class="book-title"><%= j.title %></span>
+        </a>
+        <span class="muted small"><%= j.page_count %> page<%= j.page_count === 1 ? '' : 's' %><% if (j.child_name) { %> · <%= j.child_name %><% } %></span>
+        <span class="book-links"><a href="/journals/<%= j.id %>/read">Read</a> · <a href="/journals/<%= j.id %>">Edit</a></span>
+      </div>
+    <% }) %>
+  </div>
+<% } %>
+<%- include('../partials/foot') %>

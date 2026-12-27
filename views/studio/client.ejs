@@ -1,0 +1,49 @@
+<%- include('../partials/head') %>
+<p class="crumbs"><a href="/studio">← Studio</a></p>
+<div class="page-head">
+  <div>
+    <h1><%= parent ? parent.name : email %></h1>
+    <p class="muted">
+      <%= email %> ·
+      <% if (parent) { %>Has an account<% if (children.length) { %> · <%= children.map(c => c.name).join(', ') %><% } %>
+      <% } else { %><span class="pill pill-warn">Awaiting sign-up</span> Photos will appear once they register with this e-mail.<% } %>
+    </p>
+  </div>
+  <div class="actions"><a class="btn" href="/studio?email=<%= encodeURIComponent(email) %>">Upload more</a></div>
+</div>
+
+<div class="studio-photos">
+  <% photos.forEach(function (p) { %>
+    <article class="studio-photo card">
+      <a href="/media/<%= p.id %>/display" target="_blank" rel="noopener"><img src="/media/<%= p.id %>/thumb" alt="<%= p.caption || 'Photo' %>" loading="lazy"></a>
+      <div class="studio-meta">
+        <span class="small"><%= p.child_name || 'Not tagged' %><% if (p.taken_on) { %> · <%= formatDate(p.taken_on, 'short') %><% } %></span>
+        <span class="small <%= p.seen ? 'ok' : 'muted' %>"><%= p.seen ? '✓ Viewed' : 'Not viewed yet' %></span>
+      </div>
+      <% if (p.caption) { %><p class="small"><%= p.caption %></p><% } %>
+      <details>
+        <summary>Edit</summary>
+        <form method="post" action="/studio/photos/<%= p.id %>" class="form">
+          <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+          <label>Caption <input name="caption" value="<%= p.caption %>" maxlength="500"></label>
+          <% if (children.length) { %>
+            <label>Child
+              <select name="child_id">
+                <option value="">Not tagged</option>
+                <% children.forEach(function (c) { %><option value="<%= c.id %>" <%= p.child_id === c.id ? 'selected' : '' %>><%= c.name %></option><% }) %>
+              </select>
+            </label>
+          <% } %>
+          <label>Date taken <input type="date" name="taken_on" value="<%= p.taken_on || '' %>"></label>
+          <label>Deliver to e-mail <input type="email" name="assigned_email" value="<%= p.assigned_email %>" required></label>
+          <button class="btn btn-small">Save</button>
+        </form>
+        <form method="post" action="/studio/photos/<%= p.id %>/delete" data-confirm="Delete this photo? The family will no longer see it.">
+          <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+          <button class="btn btn-danger-ghost btn-small">Delete</button>
+        </form>
+      </details>
+    </article>
+  <% }) %>
+</div>
+<%- include('../partials/foot') %>

@@ -1,0 +1,73 @@
+<%- include('../partials/head', { mainClass: 'wide' }) %>
+<p class="crumbs"><a href="/photos">← Photos</a></p>
+<div class="photo-view">
+  <figure class="photo-stage">
+    <img src="/media/<%= photo.id %>/display" alt="<%= photo.caption || 'Photo' %>" width="<%= photo.width %>" height="<%= photo.height %>">
+    <% if (prevId) { %><a class="stage-nav prev" href="/photos/<%= prevId %>" aria-label="Previous photo" data-key="ArrowLeft">‹</a><% } %>
+    <% if (nextId) { %><a class="stage-nav next" href="/photos/<%= nextId %>" aria-label="Next photo" data-key="ArrowRight">›</a><% } %>
+  </figure>
+  <aside class="photo-side">
+    <div class="card">
+      <p class="source-line">
+        <% if (photo.source === 'photographer') { %>
+          <span class="badge badge-studio">Studio</span> Shared by <%= photo.studio_name || photo.uploader_name %>
+        <% } else { %>
+          Uploaded by you
+        <% } %>
+        · <%= formatDate(photo.created_at, 'short') %>
+      </p>
+      <form method="post" action="/photos/<%= photo.id %>" class="form">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+        <label>Caption <textarea name="caption" rows="2" maxlength="500"><%= photo.caption %></textarea></label>
+        <label>Who's in it?
+          <select name="child_id">
+            <option value="">Not tagged</option>
+            <% children.forEach(function (c) { %><option value="<%= c.id %>" <%= photo.child_id === c.id ? 'selected' : '' %>><%= c.name %></option><% }) %>
+          </select>
+        </label>
+        <label>Date taken <input type="date" name="taken_on" value="<%= photo.taken_on || '' %>"></label>
+        <% const child = children.find(c => c.id === photo.child_id); const age = child && photo.taken_on ? ageLine(child.name, child.birthdate, photo.taken_on) : ''; if (age) { %>
+          <p class="muted small"><%= age %>.</p>
+        <% } %>
+        <button class="btn btn-small">Save details</button>
+      </form>
+    </div>
+
+    <div class="card">
+      <h3>Add to a memory book</h3>
+      <% if (journals.length) { %>
+        <form method="post" action="/journals/quick-add" class="inline-form">
+          <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+          <input type="hidden" name="photo_id" value="<%= photo.id %>">
+          <select name="journal_id" aria-label="Memory book" required>
+            <% journals.forEach(function (j) { %><option value="<%= j.id %>"><%= j.title %></option><% }) %>
+          </select>
+          <button class="btn btn-small">Add page</button>
+        </form>
+      <% } else { %>
+        <p class="muted small">You don't have any memory books yet. <a href="/journals/new">Start one</a>.</p>
+      <% } %>
+      <% if (inJournals.length) { %>
+        <p class="muted small">Already in: <% inJournals.forEach(function (j, i) { %><a href="/journals/<%= j.id %>"><%= j.title %></a><%= i < inJournals.length - 1 ? ', ' : '' %><% }) %></p>
+      <% } %>
+    </div>
+
+    <div class="card side-actions">
+      <a class="btn btn-ghost btn-small" href="/media/<%= photo.id %>/original?download=1">Download original</a>
+      <% if (photo.child_id) { %>
+        <form method="post" action="/photos/<%= photo.id %>/avatar">
+          <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+          <button class="btn btn-ghost btn-small">Use as <%= photo.child_name %>'s profile picture</button>
+        </form>
+      <% } %>
+      <% if (photo.uploaded_by === user.id) { %>
+        <form method="post" action="/photos/<%= photo.id %>/delete" data-confirm="Delete this photo? It will also be removed from any memory book pages.">
+          <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+          <button class="btn btn-danger-ghost btn-small">Delete photo</button>
+        </form>
+      <% } %>
+      <p class="muted small"><%= photo.original_name %> · <%= photo.width %>×<%= photo.height %></p>
+    </div>
+  </aside>
+</div>
+<%- include('../partials/foot') %>

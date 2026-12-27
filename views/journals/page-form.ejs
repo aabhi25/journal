@@ -1,0 +1,41 @@
+<%- include('../partials/head') %>
+<p class="crumbs"><a href="/journals/<%= journal.id %>">← <%= journal.title %></a></p>
+<h1><%= page.id ? 'Edit page' : 'New page' %></h1>
+<% if (error) { %><div class="flash flash-error"><%= error %></div><% } %>
+<form method="post" action="/journals/<%= journal.id %>/pages<%= page.id ? '/' + page.id : '' %>" class="form page-form">
+  <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+  <div class="card page-fields">
+    <label>Title <input name="title" value="<%= page.title %>" maxlength="120" placeholder="e.g. First time at the beach"></label>
+    <label>When did it happen? <input type="date" name="memory_date" value="<%= page.memory_date || '' %>"></label>
+    <label>The story <span class="opt">what happened, what they said, how it felt</span>
+      <textarea name="body" rows="9" maxlength="5000" placeholder="She stared at the waves for a full minute, then laughed so hard she fell over…"><%= page.body %></textarea>
+    </label>
+    <div class="form-actions">
+      <button class="btn">Save page</button>
+      <a class="btn btn-ghost" href="/journals/<%= journal.id %>">Cancel</a>
+    </div>
+  </div>
+
+  <div class="card picker" data-picker data-max="<%= maxPhotos %>">
+    <div class="picker-head">
+      <h3>Photos <span class="muted small" data-picker-count><%= selected.length %></span><span class="muted small"> / <%= maxPhotos %> selected</span></h3>
+      <% if (journal.child_id) { %>
+        <label class="toggle"><input type="checkbox" data-picker-filter="<%= journal.child_id %>" checked> Only <%= journal.child_name %></label>
+      <% } %>
+    </div>
+    <% if (!library.length) { %>
+      <p class="muted">Your library is empty. <a href="/photos/upload">Upload photos</a> first, then come back to add them here.</p>
+    <% } %>
+    <div class="picker-grid">
+      <% const ordered = selected.map(id => library.find(p => p.id === id)).filter(Boolean).concat(library.filter(p => !selected.includes(p.id))); %>
+      <% ordered.forEach(function (p) { %>
+        <label class="pick" data-child="<%= p.child_id || '' %>" title="<%= p.caption || formatDate(p.taken_on || p.created_at) %>">
+          <input type="checkbox" name="photo_ids" value="<%= p.id %>" <%= selected.includes(p.id) ? 'checked' : '' %>>
+          <img src="/media/<%= p.id %>/thumb" alt="<%= p.caption || 'Photo' %>" loading="lazy">
+          <span class="pick-mark" aria-hidden="true">✓</span>
+        </label>
+      <% }) %>
+    </div>
+  </div>
+</form>
+<%- include('../partials/foot') %>

@@ -1,0 +1,22 @@
+<%- include('../partials/head') %>
+<section class="narrow">
+  <p class="crumbs"><a href="/photos">← Photos</a></p>
+  <h1>Upload photos</h1>
+  <form method="post" action="/photos/upload" enctype="multipart/form-data" class="form card" data-upload-form>
+    <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+    <%- include('../partials/upload-field') %>
+    <div class="row-2">
+      <label>Who's in these photos?
+        <select name="child_id">
+          <option value="">Not tagged</option>
+          <% children.forEach(function (c) { %><option value="<%= c.id %>" <%= childId === c.id ? 'selected' : '' %>><%= c.name %></option><% }) %>
+        </select>
+      </label>
+      <label>Date taken <span class="opt">optional — we read it from the photo if blank</span><input type="date" name="taken_on"></label>
+    </div>
+    <label>Caption <span class="opt">optional, applies to every photo</span><input name="caption" maxlength="500" placeholder="e.g. Grandma's garden"></label>
+    <button class="btn" data-submit>Upload</button>
+  </form>
+  <% if (!children.length) { %><p class="muted small">Tip: <a href="/children/new">add your children</a> first so you can tag photos as you upload.</p><% } %>
+</section>
+<%- include('../partials/foot') %>

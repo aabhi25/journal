@@ -1,0 +1,57 @@
+<%- include('../partials/head') %>
+<div class="page-head">
+  <div>
+    <h1><%= user.studio_name || 'Your studio' %></h1>
+    <p class="muted">Upload a session and deliver it to a family in one step.</p>
+  </div>
+  <div class="stats">
+    <div><strong><%= stats.photos || 0 %></strong><span>photos delivered</span></div>
+    <div><strong><%= stats.clients || 0 %></strong><span>families</span></div>
+    <div><strong><%= stats.viewed || 0 %></strong><span>viewed by parents</span></div>
+  </div>
+</div>
+
+<div class="studio">
+  <section class="card">
+    <h2>Deliver photos</h2>
+    <form method="post" action="/studio/upload" enctype="multipart/form-data" class="form" data-upload-form data-studio-form>
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <label>Parent's e-mail
+        <input type="email" name="email" value="<%= prefillEmail %>" placeholder="parent@example.com" autocomplete="off" required data-client-email>
+      </label>
+      <p class="lookup muted small" data-lookup aria-live="polite">Enter the e-mail the family uses (or will use) for their Little Moments account.</p>
+      <div class="row-2">
+        <label>Child <span class="opt">optional</span>
+          <select name="child_id" data-child-select disabled>
+            <option value="">Not tagged</option>
+          </select>
+        </label>
+        <label>Date taken <span class="opt">optional</span><input type="date" name="taken_on"></label>
+      </div>
+      <label>Caption <span class="opt">optional, applies to every photo</span><input name="caption" maxlength="500" placeholder="e.g. Spring mini-session in the park"></label>
+      <%- include('../partials/upload-field') %>
+      <button class="btn" data-submit>Upload &amp; deliver</button>
+    </form>
+  </section>
+
+  <section>
+    <h2>Families</h2>
+    <% if (!clients.length) { %>
+      <div class="empty"><p>Families you deliver photos to will show up here.</p></div>
+    <% } %>
+    <div class="client-list">
+      <% clients.forEach(function (c) { %>
+        <a class="client" href="/studio/clients/<%= encodeURIComponent(c.email) %>">
+          <img src="/media/<%= c.latest_photo_id %>/thumb" alt="" loading="lazy">
+          <span class="client-info">
+            <strong><%= c.parent_name || c.email %></strong>
+            <% if (c.parent_name) { %><span class="muted small"><%= c.email %></span><% } %>
+            <span class="muted small"><%= c.photo_count %> photo<%= c.photo_count === 1 ? '' : 's' %> · last <%= formatDate(c.last_upload, 'short') %></span>
+          </span>
+          <% if (c.pending) { %><span class="pill pill-warn" title="This family hasn't created an account yet">Awaiting sign-up</span><% } %>
+        </a>
+      <% }) %>
+    </div>
+  </section>
+</div>
+<%- include('../partials/foot') %>

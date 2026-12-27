@@ -1,0 +1,20 @@
+<%- include('../partials/head') %>
+<section class="narrow">
+  <p class="crumbs"><a href="/journals">← Memory books</a></p>
+  <h1>New memory book</h1>
+  <% if (error) { %><div class="flash flash-error"><%= error %></div><% } %>
+  <form method="post" action="/journals" class="form card">
+    <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+    <label>Title <input name="title" value="<%= form.title || '' %>" maxlength="120" placeholder="e.g. Emma's first year" required autofocus></label>
+    <label>Subtitle <span class="opt">optional</span><input name="subtitle" value="<%= form.subtitle || '' %>" maxlength="200" placeholder="e.g. Little hands, big adventures"></label>
+    <label>Whose book is it?
+      <select name="child_id">
+        <option value="">The whole family</option>
+        <% children.forEach(function (c) { %><option value="<%= c.id %>" <%= form.child_id === c.id ? 'selected' : '' %>><%= c.name %></option><% }) %>
+      </select>
+    </label>
+    <%- include('../partials/theme-picker', { current: form.theme }) %>
+    <button class="btn">Create book</button>
+  </form>
+</section>
+<%- include('../partials/foot') %>

@@ -1,0 +1,36 @@
+<%- include('../partials/head') %>
+<div class="profile-head">
+  <%- include('../partials/avatar', { coverId: coverId, name: child.name, size: 'lg' }) %>
+  <div class="profile-info">
+    <h1><%= child.name %></h1>
+    <p class="muted">
+      <% if (child.birthdate) { %><%= ageOn(child.birthdate) || 'Arriving soon' %> · born <%= formatDate(child.birthdate) %> · <% } %>
+      <%= photoCount %> photo<%= photoCount === 1 ? '' : 's' %>
+    </p>
+  </div>
+  <div class="actions">
+    <a class="btn" href="/photos/upload?child=<%= child.id %>">Upload photos</a>
+    <a class="btn btn-ghost" href="/journals/new?child=<%= child.id %>">New memory book</a>
+    <a class="btn btn-ghost" href="/children/<%= child.id %>/edit">Edit</a>
+  </div>
+</div>
+
+<% if (journals.length) { %>
+  <section class="section">
+    <div class="section-head"><h2><%= child.name %>'s memory books</h2></div>
+    <div class="book-cards">
+      <% journals.forEach(function (j) { %>
+        <a class="book-card theme-<%= j.theme %>" href="/journals/<%= j.id %>">
+          <span class="book-cover"><% if (j.cover_photo_id) { %><img src="/media/<%= j.cover_photo_id %>/thumb" alt=""><% } %><span class="book-title"><%= j.title %></span></span>
+          <span class="muted small"><%= j.page_count %> page<%= j.page_count === 1 ? '' : 's' %></span>
+        </a>
+      <% }) %>
+    </div>
+  </section>
+<% } %>
+
+<section class="section">
+  <div class="section-head"><h2>Timeline</h2></div>
+  <%- include('../partials/timeline', { emptyText: 'No photos of ' + child.name + ' yet.', emptyAction: { href: '/photos/upload?child=' + child.id, label: 'Upload photos' } }) %>
+</section>
+<%- include('../partials/foot') %>

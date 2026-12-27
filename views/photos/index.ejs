@@ -1,0 +1,24 @@
+<%- include('../partials/head') %>
+<div class="page-head">
+  <h1>Photos</h1>
+  <div class="actions"><a class="btn" href="/photos/upload">Upload photos</a></div>
+</div>
+<% const link = (k, v) => { const u = new URLSearchParams(); const s = { source: source, child: childFilter || '' }; s[k] = v; for (const key in s) if (s[key]) u.set(key, s[key]); const q = u.toString(); return '/photos' + (q ? '?' + q : ''); }; %>
+<div class="filters">
+  <div class="chips" aria-label="Source">
+    <a class="chip <%= !source ? 'on' : '' %>" href="<%= link('source', '') %>">All</a>
+    <a class="chip <%= source === 'photographer' ? 'on' : '' %>" href="<%= link('source', 'photographer') %>">From photographer</a>
+    <a class="chip <%= source === 'parent' ? 'on' : '' %>" href="<%= link('source', 'parent') %>">My uploads</a>
+  </div>
+  <% if (children.length) { %>
+    <div class="chips" aria-label="Child">
+      <a class="chip <%= !childFilter ? 'on' : '' %>" href="<%= link('child', '') %>">Everyone</a>
+      <% children.forEach(function (c) { %>
+        <a class="chip <%= childFilter === c.id ? 'on' : '' %>" href="<%= link('child', c.id) %>"><%= c.name %></a>
+      <% }) %>
+      <a class="chip <%= childFilter === 'none' ? 'on' : '' %>" href="<%= link('child', 'none') %>">Untagged</a>
+    </div>
+  <% } %>
+</div>
+<%- include('../partials/timeline', { emptyText: source || childFilter ? 'No photos match these filters.' : 'Your library is empty. Upload your first photos, or ask your photographer to share theirs with your e-mail address.', emptyAction: { href: '/photos/upload', label: 'Upload photos' } }) %>
+<%- include('../partials/foot') %>
