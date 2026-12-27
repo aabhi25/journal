@@ -21,18 +21,22 @@
           <a href="/home" class="<%= cur === '/home' || cur.startsWith('/children') ? 'active' : '' %>">Home</a>
           <a href="/photos" class="<%= cur.startsWith('/photos') ? 'active' : '' %>">Photos</a>
           <a href="/journals" class="<%= cur.startsWith('/journals') ? 'active' : '' %>">Memory books</a>
-        <% } else { %>
+        <% } else if (user.role === 'photographer') { %>
           <a href="/studio" class="<%= cur.startsWith('/studio') ? 'active' : '' %>">Studio</a>
+        <% } else { %>
+          <a href="/admin" class="<%= cur === '/admin' ? 'active' : '' %>">Photographers</a>
+          <a href="/admin/parents" class="<%= cur.startsWith('/admin/parents') ? 'active' : '' %>">Parents</a>
+          <a href="/admin/settings" class="<%= cur.startsWith('/admin/settings') ? 'active' : '' %>">Settings</a>
         <% } %>
       </nav>
       <div class="account">
-        <span class="account-name" title="<%= user.email %>"><%= user.role === 'photographer' && user.studio_name ? user.studio_name : user.name %></span>
+        <a class="account-name" href="/account/password" title="Your account"><%= user.role === 'photographer' && user.studio_name ? user.studio_name : user.name %></a>
         <form method="post" action="/logout"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><button class="link-btn">Sign out</button></form>
       </div>
     <% } else { %>
       <div class="account">
         <a href="/login">Sign in</a>
-        <a class="btn btn-small" href="/register">Create account</a>
+        <% if (locals.signupOpen) { %><a class="btn btn-small" href="/register">Create account</a><% } %>
       </div>
     <% } %>
   </div>

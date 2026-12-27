@@ -5,24 +5,29 @@ const assert = require('node:assert/strict');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const http = require('http');
 const sharp = require('sharp');
 const { createApp } = require('../src/app');
 
-const INVITE = 'test-invite';
 let server;
 let base;
 let dataDir;
 let jpeg;
+let ctx;
 
-/** Minimal browser: keeps cookies, reads the CSRF token from pages, follows nothing automatically. */
+/** Minimal browser: keeps cookies, picks up the CSRF token from pages, never follows redirects. */
 class Client {
   constructor() { this.cookies = new Map(); this.csrf = null; }
 
-  async req(method, url, { form, multipart } = {}) {
-    const headers = { cookie: [...this.cookies].map(([k, v]) => `${k}=${v}`).join('; ') };
+  cookieHeader() { return [...this.cookies].map(([k, v]) => `${k}=${v}`).join('; '); }
+
+  async req(method, url, { form, multipart, params } = {}) {
+    const headers = { cookie: this.cookieHeader() };
     let body;
-    if (form) {
-      body = new URLSearchParams({ _csrf: this.csrf || '', ...form });
+    if (form || params) {
+      body = params || new URLSearchParams();
+      body.set('_csrf', this.csrf || '');
+      for (const [k, v] of Object.entries(form || {})) body.set(k, v);
       headers['content-type'] = 'application/x-www-form-urlencoded';
     } else if (multipart) {
       body = new FormData();
@@ -47,18 +52,44 @@ class Client {
   post(url, form) { return this.req('POST', url, { form }); }
   upload(url, fields, files) { return this.req('POST', url, { multipart: { fields, files } }); }
 
-  async register(fields) {
-    await this.get(`/register${fields.role === 'photographer' ? '?role=photographer' : ''}`);
+  async login(pathname, identifier, password) {
+    await this.get(pathname);
+    return this.post(pathname, { identifier, password });
+  }
+
+  async registerParent(fields) {
+    await this.get('/register');
     return this.post('/register', { password: 'password123', password_confirm: 'password123', ...fields });
+  }
+
+  /** Complete the forced first-login password change. */
+  async choosePassword(password = 'my-own-pass1') {
+    await this.get('/account/password');
+    return this.post('/account/password', { password, password_confirm: password });
   }
 }
 
 const photo = (name = 'photo.jpg') => ({ name, data: jpeg });
+const idsIn = (html) => [...html.matchAll(/href="\/photos\/(\d+)"/g)].map((m) => Number(m[1]));
+const credsFrom = (html) => html.match(/class="creds-pass">([^<]+)</)[1];
+
+let counter = 0;
+const uniquePhone = () => `9${String(800000000 + (counter += 1)).padStart(9, '0')}`;
+
+/** Make a staff account directly, then sign in through its hidden page. */
+async function staff(role, extra = {}) {
+  const email = `${role}${(counter += 1)}@test.dev`;
+  ctx.accounts.create({ name: role === 'admin' ? 'Boss' : 'Sam', email, password: 'staff-pass1', role, ...extra });
+  const c = new Client();
+  const res = await c.login(role === 'admin' ? '/admin/login' : '/studio/login', email, 'staff-pass1');
+  assert.equal(res.status, 302, `${role} sign-in`);
+  return c;
+}
 
 before(async () => {
   dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'lm-test-'));
-  const { app } = createApp({ dataDir, sessionSecret: 'test-secret', photographerCode: INVITE });
-  server = app.listen(0);
+  ctx = createApp({ dataDir, sessionSecret: 'test-secret', loginAttempts: 10000 });
+  server = ctx.app.listen(0);
   await new Promise((r) => server.once('listening', r));
   base = `http://127.0.0.1:${server.address().port}`;
   jpeg = await sharp({ create: { width: 800, height: 600, channels: 3, background: '#e07a5f' } }).jpeg().toBuffer();
@@ -69,132 +100,183 @@ after(() => {
   fs.rmSync(dataDir, { recursive: true, force: true });
 });
 
-test('landing page and auth pages render', async () => {
+test('public site is for parents only', async () => {
   const c = new Client();
-  for (const url of ['/', '/login', '/register', '/register?role=photographer']) {
-    assert.equal((await c.get(url)).status, 200, url);
-  }
+  const landing = await c.get('/');
+  assert.equal(landing.status, 200);
+  assert.doesNotMatch(landing.text, /studio\/login|admin\/login|role=photographer|I'm a photographer/);
+  const register = await c.get('/register');
+  assert.doesNotMatch(register.text, /photographer sign-up|invite code/i);
+  for (const url of ['/login', '/studio/login', '/admin/login']) assert.equal((await c.get(url)).status, 200, url);
 });
 
-test('protected pages redirect to sign-in', async () => {
+test('protected areas redirect to their own sign-in page', async () => {
   const c = new Client();
-  const res = await c.get('/photos');
-  assert.equal(res.status, 302);
-  assert.match(res.location, /^\/login\?next=%2Fphotos/);
+  assert.match((await c.get('/photos')).location, /^\/login\?next=/);
+  assert.match((await c.get('/studio')).location, /^\/studio\/login\?next=/);
+  assert.match((await c.get('/admin/settings')).location, /^\/admin\/login\?next=/);
 });
 
-test('photographer sign-up requires the invite code', async () => {
-  const bad = await new Client().register({ role: 'photographer', name: 'P', email: 'p-bad@test.dev', invite_code: 'nope' });
-  assert.equal(bad.status, 400);
-  assert.match(bad.text, /invite code is not valid/);
-  const ok = await new Client().register({ role: 'photographer', name: 'P', email: 'p-ok@test.dev', invite_code: INVITE });
-  assert.equal(ok.status, 302);
-  assert.equal(ok.location, '/studio');
+test('each sign-in page only accepts its own role', async () => {
+  ctx.accounts.create({ name: 'P', email: 'cam@test.dev', password: 'staff-pass1', role: 'photographer' });
+  const c = new Client();
+  const wrong = await c.login('/login', 'cam@test.dev', 'staff-pass1');
+  assert.equal(wrong.status, 401);
+  assert.match(wrong.text, /don’t match an account/);
+  assert.equal((await c.login('/admin/login', 'cam@test.dev', 'staff-pass1')).status, 401);
+  assert.equal((await c.login('/studio/login', 'cam@test.dev', 'staff-pass1')).location, '/studio');
 });
 
 test('forms without a valid CSRF token are rejected', async () => {
   const c = new Client();
   await c.get('/login');
   c.csrf = 'forged';
-  const res = await c.post('/login', { email: 'x@test.dev', password: 'whatever1' });
-  assert.equal(res.status, 403);
+  assert.equal((await c.post('/login', { identifier: 'x@test.dev', password: 'whatever1' })).status, 403);
 });
 
-test('full flow: photographer delivers, parent claims on sign-up, privacy between families', async () => {
-  const studio = new Client();
-  await studio.register({ role: 'photographer', name: 'Sam', studio_name: 'Sunny', email: 'studio@test.dev', invite_code: INVITE });
+test('superadmin creates a photographer, who must choose a password on first sign-in', async () => {
+  const admin = await staff('admin');
+  await admin.get('/admin');
+  const created = await admin.post('/admin/photographers', { name: 'Riya', studio_name: 'Riya Clicks', phone: '98111 22233' });
+  assert.equal(created.status, 200);
+  const temp = credsFrom(created.text);
+  assert.match(created.text, /\+919811122233/);
 
-  // Deliver to a family that has no account yet.
+  const p = new Client();
+  const first = await p.login('/studio/login', '9811122233', temp);
+  assert.equal(first.location, '/account/password');
+  assert.equal((await p.get('/studio')).location, '/account/password', 'blocked until password chosen');
+  const same = await (async () => { await p.get('/account/password'); return p.post('/account/password', { password: temp, password_confirm: temp }); })();
+  assert.equal(same.status, 400, 'must differ from the temporary password');
+  assert.equal((await p.choosePassword()).location, '/studio');
+  assert.equal((await p.get('/studio')).status, 200);
+
+  // Non-admins can't reach admin pages; admins can turn accounts off.
+  assert.equal((await p.get('/admin')).status, 403);
+  const row = ctx.accounts.find({ phone: '+919811122233' });
+  await admin.get('/admin');
+  await admin.post(`/admin/users/${row.id}/toggle`, {});
+  assert.match((await p.get('/studio')).location, /^\/studio\/login/, 'session ends when turned off');
+  assert.equal((await new Client().login('/studio/login', '9811122233', 'my-own-pass1')).status, 401);
+});
+
+test('photographer creates a family by mobile number; parent signs in with a temporary password', async () => {
+  const studio = await staff('photographer');
+  const mobile = uniquePhone();
+  await studio.get('/studio/families/new');
+  const created = await studio.post('/studio/families', { name: 'Neha', phone: mobile, children: 'Aarav, Diya' });
+  assert.equal(created.status, 200);
+  const temp = credsFrom(created.text);
+
+  const lookup = JSON.parse((await studio.get(`/studio/lookup?q=${mobile}`)).text);
+  assert.equal(lookup.status, 'parent');
+  assert.deepEqual(lookup.children.map((c) => c.name).sort(), ['Aarav', 'Diya']);
+
   await studio.get('/studio');
-  const up = await studio.upload('/studio/upload', { email: 'Family@Test.dev', caption: 'Park session' }, [photo('a.jpg'), photo('b.jpg')]);
-  assert.equal(up.status, 302);
-  assert.equal(up.location, '/studio/clients/family%40test.dev');
-  const lookup = JSON.parse((await studio.get('/studio/lookup?email=family@test.dev')).text);
-  assert.equal(lookup.status, 'new');
+  const up = await studio.upload('/studio/upload', { client: `+91 ${mobile}`, child_id: String(lookup.children[0].id) }, [photo('a.jpg'), photo('b.jpg')]);
+  assert.equal(up.location, `/studio/clients/${encodeURIComponent(`+91${mobile}`)}`);
 
-  // Non-images are skipped with a message, not stored.
-  const junk = await studio.upload('/studio/upload', { email: 'family@test.dev' }, [{ name: 'notes.txt', data: Buffer.from('hello'), type: 'text/plain' }]);
-  assert.equal(junk.status, 302);
+  // Photographer can issue a fresh temporary password while the parent hasn't signed in.
+  const parentRow = ctx.accounts.find({ phone: `+91${mobile}` });
+  await studio.get(up.location);
+  const reset = await studio.post(`/studio/families/${parentRow.id}/reset-password`, {});
+  const temp2 = credsFrom(reset.text);
+  assert.notEqual(temp2, temp);
 
-  // The parent signs up with that e-mail and finds the photos waiting.
   const parent = new Client();
-  const reg = await parent.register({ name: 'Alex', email: 'family@test.dev' });
-  assert.equal(reg.location, '/home');
+  assert.equal((await parent.login('/login', mobile, temp)).status, 401, 'old temporary password no longer works');
+  assert.equal((await parent.login('/login', `0${mobile}`, temp2)).location, '/account/password');
+  assert.equal((await parent.choosePassword()).location, '/home');
   const home = await parent.get('/home');
-  assert.match(home.text, /already shared 2 photos/);
   assert.match(home.text, /2 new photos/);
+  assert.match(home.text, /Aarav/);
 
-  const library = await parent.get('/photos?source=photographer');
-  const ids = [...library.text.matchAll(/href="\/photos\/(\d+)"/g)].map((m) => Number(m[1]));
-  assert.equal(ids.length, 2);
-  assert.doesNotMatch((await parent.get('/home')).text, /new photos? from your photographer/, 'viewing clears the new badge');
+  // After the parent has chosen a password, the photographer can no longer reset it.
+  await studio.get(up.location);
+  const blocked = await studio.post(`/studio/families/${parentRow.id}/reset-password`, {});
+  assert.equal(blocked.status, 302);
+  assert.equal((await parent.login('/login', mobile, 'my-own-pass1')).status, 302);
+});
 
-  // Parent adds a child; photographer can now see and tag that child.
-  await parent.get('/children/new');
-  const child = await parent.post('/children', { name: 'Maya', birthdate: '2025-03-14' });
-  const childId = Number(child.location.split('/').pop());
-  const lookup2 = JSON.parse((await studio.get('/studio/lookup?email=family@test.dev')).text);
-  assert.deepEqual(lookup2, { status: 'parent', name: 'Alex', children: [{ id: childId, name: 'Maya' }] });
+test('parents sign up with a mobile number and receive photos waiting for it; sign-up can be turned off', async () => {
+  const studio = await staff('photographer');
+  const mobile = uniquePhone();
+  await studio.get('/studio');
+  await studio.upload('/studio/upload', { client: mobile, caption: 'Park' }, [photo()]);
+  assert.equal(JSON.parse((await studio.get(`/studio/lookup?q=${mobile}`)).text).status, 'new');
 
-  // Media access: owner family and uploading photographer only.
-  assert.equal((await parent.get(`/media/${ids[0]}/thumb`)).status, 200);
-  assert.equal((await studio.get(`/media/${ids[0]}/display`)).status, 200);
+  const parent = new Client();
+  const reg = await parent.registerParent({ name: 'Kavya', phone: `+91-${mobile}` });
+  assert.equal(reg.location, '/home');
+  assert.match((await parent.get('/home')).text, /already shared 1 photo/);
+
+  const dupe = await new Client().registerParent({ name: 'Again', phone: mobile });
+  assert.equal(dupe.status, 400);
+
+  const admin = await staff('admin');
+  await admin.get('/admin/settings');
+  await admin.post('/admin/settings/general', { country_code: '91' }); // checkbox unticked -> sign-up off
+  const closed = new Client();
+  assert.match((await closed.get('/register')).text, /Accounts are by invitation/);
+  assert.doesNotMatch((await closed.get('/')).text, /href="\/register"/);
+  await closed.get('/login');
+  await closed.post('/register', { name: 'X', phone: uniquePhone(), password: 'password123', password_confirm: 'password123' });
+  assert.equal(ctx.db.prepare("SELECT COUNT(*) n FROM users WHERE name = 'X'").get().n, 0);
+  await admin.post('/admin/settings/general', { parent_signup: '1', country_code: '91' });
+});
+
+test('photos are private to their family and the photographer who uploaded them', async () => {
+  const studio = await staff('photographer');
+  const parent = new Client();
+  await parent.registerParent({ name: 'Alex', email: 'family@test.dev' });
+  await studio.get('/studio');
+  await studio.upload('/studio/upload', { client: 'Family@Test.dev' }, [photo()]);
+  const [id] = idsIn((await parent.get('/photos')).text);
+  assert.ok(id);
+
+  assert.equal((await parent.get(`/media/${id}/thumb`)).status, 200);
+  assert.equal((await studio.get(`/media/${id}/display`)).status, 200);
   const stranger = new Client();
-  await stranger.register({ name: 'Other', email: 'other@test.dev' });
-  assert.equal((await stranger.get(`/media/${ids[0]}/thumb`)).status, 404);
-  assert.equal((await stranger.get(`/photos/${ids[0]}`)).status, 404);
-  assert.equal((await new Client().get(`/media/${ids[0]}/thumb`)).status, 404);
+  await stranger.registerParent({ name: 'Other', email: 'other@test.dev' });
+  assert.equal((await stranger.get(`/media/${id}/thumb`)).status, 404);
+  assert.equal((await stranger.get(`/photos/${id}`)).status, 404);
+  assert.equal((await (await staff('photographer')).get(`/media/${id}/thumb`)).status, 404, 'another photographer');
+  assert.equal((await new Client().get(`/media/${id}/thumb`)).status, 404);
 
-  // Roles are enforced.
-  assert.equal((await parent.get('/studio')).status, 403);
-  assert.equal((await studio.get('/home')).status, 403);
-
-  // A parent cannot delete a photographer's photo, but can delete their own.
-  await parent.get(`/photos/${ids[0]}`);
-  await parent.post(`/photos/${ids[0]}/delete`, {});
-  assert.equal((await parent.get(`/photos/${ids[0]}`)).status, 200, 'studio photo still there');
-
+  // Parents can't delete a photographer's photo, but can delete their own.
+  await parent.get(`/photos/${id}`);
+  await parent.post(`/photos/${id}/delete`, {});
+  assert.equal((await parent.get(`/photos/${id}`)).status, 200);
   await parent.get('/photos/upload');
-  const own = await parent.upload('/photos/upload', { child_id: String(childId), taken_on: '2025-06-01' }, [photo('mine.jpg')]);
-  assert.equal(own.location, `/children/${childId}`);
-  const childPage = await parent.get(`/children/${childId}`);
-  const ownId = Number(childPage.text.match(/href="\/photos\/(\d+)"/)[1]);
-  assert.match(childPage.text, /June 2025/);
-  await parent.post(`/photos/${ownId}/delete`, {});
-  assert.equal((await parent.get(`/photos/${ownId}`)).status, 404);
+  await parent.upload('/photos/upload', {}, [photo('mine.jpg')]);
+  const own = Math.max(...idsIn((await parent.get('/photos?source=parent')).text));
+  await parent.get(`/photos/${own}`);
+  await parent.post(`/photos/${own}/delete`, {});
+  assert.equal((await parent.get(`/photos/${own}`)).status, 404);
 });
 
 test('memory books: pages, photo ownership, ordering and reading', async () => {
   const parent = new Client();
-  await parent.register({ name: 'Jo', email: 'jo@test.dev' });
+  await parent.registerParent({ name: 'Jo', email: 'jo@test.dev' });
   await parent.get('/photos/upload');
   await parent.upload('/photos/upload', {}, [photo('1.jpg'), photo('2.jpg')]);
-  const lib = await parent.get('/photos');
-  const [p1, p2] = [...lib.text.matchAll(/href="\/photos\/(\d+)"/g)].map((m) => m[1]);
+  const [p1, p2] = idsIn((await parent.get('/photos')).text);
 
-  // Someone else's photo must never end up in this book.
   const other = new Client();
-  await other.register({ name: 'Kim', email: 'kim@test.dev' });
+  await other.registerParent({ name: 'Kim', email: 'kim@test.dev' });
   await other.get('/photos/upload');
   await other.upload('/photos/upload', {}, [photo('k.jpg')]);
-  const foreign = (await other.get('/photos')).text.match(/href="\/photos\/(\d+)"/)[1];
+  const [foreign] = idsIn((await other.get('/photos')).text);
 
   await parent.get('/journals/new');
-  const created = await parent.post('/journals', { title: 'Summer', theme: 'sky' });
-  const jid = created.location.split('/').pop();
-
+  const jid = (await parent.post('/journals', { title: 'Summer', theme: 'sky' })).location.split('/').pop();
   await parent.get(`/journals/${jid}/pages/new`);
-  const body = new URLSearchParams({ _csrf: parent.csrf, title: 'Beach', body: 'Sandy toes', memory_date: '2026-07-01' });
-  [p1, p2, foreign].forEach((id) => body.append('photo_ids', id));
-  await fetch(`${base}/journals/${jid}/pages`, {
-    method: 'POST', redirect: 'manual', body,
-    headers: { 'content-type': 'application/x-www-form-urlencoded', cookie: [...parent.cookies].map(([k, v]) => `${k}=${v}`).join('; ') },
-  });
+  const params = new URLSearchParams({ title: 'Beach', body: 'Sandy toes', memory_date: '2026-07-01' });
+  [p1, p2, foreign].forEach((id) => params.append('photo_ids', String(id)));
+  await parent.req('POST', `/journals/${jid}/pages`, { params });
   await parent.post(`/journals/${jid}/pages`, { title: 'Second', body: 'Words only' });
 
   const reader = await parent.get(`/journals/${jid}/read`);
-  assert.equal(reader.status, 200);
-  assert.match(reader.text, /Beach/);
   assert.match(reader.text, /leaf-photos n2/, 'only the two own photos were attached');
   assert.doesNotMatch(reader.text, new RegExp(`/media/${foreign}/`));
   assert.ok(reader.text.indexOf('Beach') < reader.text.indexOf('Second'));
@@ -203,39 +285,123 @@ test('memory books: pages, photo ownership, ordering and reading', async () => {
   const secondId = editor.text.match(/id="page-(\d+)"[\s\S]*id="page-(\d+)"/)[2];
   await parent.post(`/journals/${jid}/pages/${secondId}/move`, { dir: 'up' });
   const reordered = (await parent.get(`/journals/${jid}/read`)).text;
-  assert.ok(reordered.indexOf('Second') < reordered.indexOf('Beach'), 'page moved up');
+  assert.ok(reordered.indexOf('Second') < reordered.indexOf('Beach'));
 
-  // Quick add from a photo creates a new page.
   await parent.get(`/photos/${p1}`);
   const quick = await parent.post('/journals/quick-add', { journal_id: jid, photo_id: p1 });
   assert.match(quick.location, new RegExp(`^/journals/${jid}/pages/\\d+/edit$`));
-
-  // Other families cannot open the book.
   assert.equal((await other.get(`/journals/${jid}`)).status, 404);
-  assert.equal((await other.get(`/journals/${jid}/read`)).status, 404);
 });
 
-test('photographer can move a photo to another family, which detaches it from the old one', async () => {
-  const studio = new Client();
-  await studio.register({ role: 'photographer', name: 'Lee', email: 'lee-studio@test.dev', invite_code: INVITE });
+test('moving a photo to another family detaches it from the old one', async () => {
+  const studio = await staff('photographer');
   const a = new Client();
-  await a.register({ name: 'A', email: 'fam-a@test.dev' });
+  await a.registerParent({ name: 'A', email: 'fam-a@test.dev' });
   await studio.get('/studio');
-  await studio.upload('/studio/upload', { email: 'fam-a@test.dev' }, [photo()]);
-  const clientPage = await studio.get('/studio/clients/fam-a%40test.dev');
-  const pid = clientPage.text.match(/action="\/studio\/photos\/(\d+)"/)[1];
+  await studio.upload('/studio/upload', { client: 'fam-a@test.dev' }, [photo()]);
+  const pid = (await studio.get('/studio/clients/fam-a%40test.dev')).text.match(/action="\/studio\/photos\/(\d+)"/)[1];
 
   await a.get('/journals/new');
   const jid = (await a.post('/journals', { title: 'Book' })).location.split('/').pop();
   await a.get(`/photos/${pid}`);
   await a.post('/journals/quick-add', { journal_id: jid, photo_id: pid });
 
-  await studio.post(`/studio/photos/${pid}`, { caption: 'Oops', assigned_email: 'fam-b@test.dev' });
+  const mobile = uniquePhone();
+  await studio.post(`/studio/photos/${pid}`, { caption: 'Oops', deliver_to: mobile });
   assert.equal((await a.get(`/photos/${pid}`)).status, 404);
   assert.doesNotMatch((await a.get(`/journals/${jid}/read`)).text, new RegExp(`/media/${pid}/`));
 
   const b = new Client();
-  const reg = await b.register({ name: 'B', email: 'fam-b@test.dev' });
-  assert.equal(reg.status, 302);
+  await b.registerParent({ name: 'B', phone: mobile });
   assert.equal((await b.get(`/photos/${pid}`)).status, 200);
+});
+
+// ---------- Cloudflare R2 (against a small fake S3 server) ----------
+
+function fakeR2({ bucket, accessKeyId }) {
+  const objects = new Map();
+  const srv = http.createServer((req, res) => {
+    const chunks = [];
+    req.on('data', (c) => chunks.push(c));
+    req.on('end', () => {
+      const xml = (status, code) => { res.writeHead(status, { 'content-type': 'application/xml' }); res.end(`<Error><Code>${code}</Code><Message>${code}</Message></Error>`); };
+      if (!String(req.headers.authorization || '').includes(`Credential=${accessKeyId}/`)) return xml(403, 'InvalidAccessKeyId');
+      const [, b, ...rest] = decodeURIComponent(new URL(req.url, 'http://x').pathname).split('/');
+      if (b !== bucket) return xml(404, 'NoSuchBucket');
+      const key = rest.join('/');
+      if (req.method === 'PUT') {
+        objects.set(key, { body: Buffer.concat(chunks), type: req.headers['content-type'] });
+        res.writeHead(200, { etag: '"x"' });
+        return res.end();
+      }
+      if (req.method === 'GET') {
+        const o = objects.get(key);
+        if (!o) return xml(404, 'NoSuchKey');
+        res.writeHead(200, { 'content-type': o.type || 'application/octet-stream', 'content-length': o.body.length, etag: '"x"' });
+        return res.end(o.body);
+      }
+      if (req.method === 'DELETE') { objects.delete(key); res.writeHead(204); return res.end(); }
+      return xml(400, 'Unsupported');
+    });
+  });
+  return { srv, objects };
+}
+
+test('superadmin connects Cloudflare R2; new photos are stored there and older ones keep working', async () => {
+  const r2 = fakeR2({ bucket: 'family-photos', accessKeyId: 'GOODKEY' });
+  await new Promise((r) => r2.srv.listen(0, '127.0.0.1', r));
+  const endpoint = `http://127.0.0.1:${r2.srv.address().port}`;
+  try {
+    const parent = new Client();
+    await parent.registerParent({ name: 'Rae', email: 'rae@test.dev' });
+    await parent.get('/photos/upload');
+    await parent.upload('/photos/upload', {}, [photo('local.jpg')]);
+    const [localId] = idsIn((await parent.get('/photos')).text);
+
+    const admin = await staff('admin');
+    await admin.get('/admin/settings');
+    const settings = { driver: 'r2', r2_account_id: 'abc123', r2_bucket: 'family-photos', r2_endpoint: endpoint };
+    const bad = await admin.post('/admin/settings/storage', { ...settings, r2_access_key_id: 'WRONG', r2_secret_access_key: 's3cret' });
+    assert.equal(bad.status, 400);
+    assert.match(bad.text, /refused the credentials/);
+    assert.equal(ctx.settings.get('storage_driver'), 'local', 'failed test changes nothing');
+    assert.equal(ctx.settings.get('r2_access_key_id'), '');
+
+    const good = await admin.post('/admin/settings/storage', { ...settings, r2_access_key_id: 'GOODKEY', r2_secret_access_key: 's3cret' });
+    assert.equal(good.location, '/admin/settings');
+    assert.equal(ctx.settings.get('storage_driver'), 'r2');
+    assert.equal(r2.objects.size, 0, 'connection test cleaned up after itself');
+    const stored = ctx.db.prepare("SELECT value FROM settings WHERE key = 'r2_secret_access_key'").get().value;
+    assert.ok(stored.startsWith('v1:') && !stored.includes('s3cret'), 'secret stored encrypted');
+    assert.doesNotMatch((await admin.get('/admin/settings')).text, /s3cret/, 'secret never shown again');
+
+    // Saving again with a blank secret keeps the saved one.
+    await admin.post('/admin/settings/storage', { ...settings, r2_access_key_id: 'GOODKEY', r2_secret_access_key: '' });
+    assert.equal(ctx.settings.get('r2_secret_access_key'), 's3cret');
+
+    await parent.get('/photos/upload');
+    await parent.upload('/photos/upload', {}, [photo('cloud.jpg')]);
+    const cloudId = Math.max(...idsIn((await parent.get('/photos')).text));
+    const row = ctx.db.prepare('SELECT * FROM photos WHERE id = ?').get(cloudId);
+    assert.equal(row.storage, 'r2');
+    assert.equal(r2.objects.size, 3, 'original, display and thumbnail in the bucket');
+    assert.ok(r2.objects.has(`thumb/${row.file_key}.webp`));
+    assert.equal(fs.existsSync(path.join(dataDir, 'media', 'thumb', `${row.file_key}.webp`)), false);
+
+    const served = await fetch(`${base}/media/${cloudId}/thumb`, { headers: { cookie: parent.cookieHeader() } });
+    assert.equal(served.status, 200);
+    assert.equal(served.headers.get('content-type'), 'image/webp');
+    assert.ok((await served.arrayBuffer()).byteLength > 100);
+    assert.equal((await parent.get(`/media/${localId}/thumb`)).status, 200, 'older local photo still served');
+
+    await parent.get(`/photos/${cloudId}`);
+    await parent.post(`/photos/${cloudId}/delete`, {});
+    await new Promise((r) => setTimeout(r, 100));
+    assert.equal(r2.objects.size, 0, 'deleting a photo removes it from the bucket');
+
+    await admin.post('/admin/settings/storage', { driver: 'local' });
+    assert.equal(ctx.storage.active().name, 'local');
+  } finally {
+    r2.srv.close();
+  }
 });

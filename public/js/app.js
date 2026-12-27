@@ -39,42 +39,71 @@
     if (btn) { btn.disabled = true; btn.textContent = 'Uploading…'; }
   }));
 
-  // Photographer: look up the parent by e-mail and offer their children.
-  const emailInput = $('[data-client-email]');
-  if (emailInput) {
+  // Photographer: look up the parent by mobile number / e-mail and offer their children.
+  const clientInput = $('[data-client]');
+  if (clientInput) {
     const status = $('[data-lookup]');
     const select = $('[data-child-select]');
     const initial = status.textContent;
     let last = null;
     let timer;
+    const setStatus = (cls, text, link) => {
+      status.className = `lookup small ${cls}`;
+      status.textContent = text;
+      if (link) {
+        const a = document.createElement('a');
+        a.href = link.href;
+        a.textContent = link.label;
+        status.append(' ', a);
+      }
+    };
     const lookup = async () => {
-      const email = emailInput.value.trim();
-      if (email === last) return;
-      last = email;
+      const value = clientInput.value.trim();
+      if (value === last) return;
+      last = value;
       select.replaceChildren(new Option('Not tagged', ''));
       select.disabled = true;
-      status.className = 'lookup small muted';
-      if (!email || !emailInput.checkValidity()) { status.textContent = initial; return; }
+      if (!value) { setStatus('muted', initial); return; }
       try {
-        const res = await fetch(`/studio/lookup?email=${encodeURIComponent(email)}`, { headers: { Accept: 'application/json' } });
+        const res = await fetch(`/studio/lookup?q=${encodeURIComponent(value)}`, { headers: { Accept: 'application/json' } });
         const data = await res.json();
-        if (emailInput.value.trim() !== email) return;
+        if (clientInput.value.trim() !== value) return;
         if (data.status === 'parent') {
           data.children.forEach((c) => select.add(new Option(c.name, c.id)));
           select.disabled = data.children.length === 0;
-          status.textContent = `✓ ${data.name} has an account${data.children.length ? '' : ' (no children added yet)'}.`;
-          status.className = 'lookup small ok';
+          setStatus('ok', `✓ ${data.name}${data.children.length ? '' : ' (no children added yet)'}`);
         } else if (data.status === 'new') {
-          status.textContent = 'No account with this e-mail yet. The photos will be waiting for them when they sign up.';
+          setStatus('muted', `No account for ${data.identifier} yet — photos will wait for them.`,
+            { href: `/studio/families/new?for=${encodeURIComponent(data.identifier)}`, label: 'Create their account' });
         } else if (data.status === 'not-parent') {
-          status.textContent = 'This e-mail belongs to a photographer account, not a parent.';
-          status.className = 'lookup small warn';
+          setStatus('warn', 'This belongs to a staff account, not a parent.');
+        } else {
+          setStatus('muted', 'Keep typing a mobile number or e-mail…');
         }
-      } catch { status.textContent = initial; }
+      } catch { setStatus('muted', initial); }
     };
-    emailInput.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(lookup, 450); });
-    emailInput.addEventListener('change', lookup);
-    if (emailInput.value) lookup();
+    clientInput.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(lookup, 450); });
+    clientInput.addEventListener('change', lookup);
+    if (clientInput.value) lookup();
+  }
+
+  // Copy-to-clipboard buttons (e.g. sign-in details for a new account).
+  $$('[data-copy]').forEach((btn) => btn.addEventListener('click', async () => {
+    const target = $(btn.dataset.copy);
+    const text = target.value ?? target.textContent;
+    try { await navigator.clipboard.writeText(text); } catch { target.select && target.select(); document.execCommand('copy'); }
+    const label = btn.textContent;
+    btn.textContent = 'Copied ✓';
+    setTimeout(() => { btn.textContent = label; }, 1800);
+  }));
+
+  // Admin storage settings: only show R2 fields when R2 is chosen.
+  const storageForm = $('[data-storage-form]');
+  if (storageForm) {
+    const fields = $('[data-r2-fields]', storageForm);
+    const sync = () => { fields.hidden = !$('input[name=driver][value=r2]', storageForm).checked; };
+    storageForm.addEventListener('change', sync);
+    sync();
   }
 
   // Journal page photo picker: count, limit, and "only this child" filter.

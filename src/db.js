@@ -29,6 +29,7 @@ CREATE INDEX IF NOT EXISTS idx_children_parent ON children(parent_id);
 -- parent_id is the family library it appears in. Photographers assign by
 -- e-mail; if that parent has not signed up yet, parent_id stays NULL and the
 -- photo is claimed automatically when an account with assigned_email registers.
+-- (Migration 2 renames assigned_email to assigned_to: it holds an e-mail or a mobile number.)
 CREATE TABLE IF NOT EXISTS photos (
   id             INTEGER PRIMARY KEY,
   file_key       TEXT    NOT NULL UNIQUE,
@@ -83,12 +84,67 @@ CREATE TABLE IF NOT EXISTS journal_page_photos (
 );
 `;
 
+// Each migration runs once, in order; PRAGMA user_version records progress.
+const MIGRATIONS = [
+  // 1: initial schema (SCHEMA above).
+  null,
+  // 2: admin role, sign-in by mobile number, temporary passwords, disabled accounts,
+  //    settings (storage config), and per-photo storage location.
+  (db) => {
+    db.exec(`
+      CREATE TABLE users_new (
+        id                   INTEGER PRIMARY KEY,
+        name                 TEXT    NOT NULL,
+        email                TEXT    UNIQUE COLLATE NOCASE,
+        phone                TEXT    UNIQUE,
+        password_hash        TEXT    NOT NULL,
+        role                 TEXT    NOT NULL CHECK (role IN ('parent', 'photographer', 'admin')),
+        studio_name          TEXT,
+        must_change_password INTEGER NOT NULL DEFAULT 0,
+        disabled             INTEGER NOT NULL DEFAULT 0,
+        created_by           INTEGER REFERENCES users(id) ON DELETE SET NULL,
+        created_at           TEXT    NOT NULL DEFAULT (datetime('now')),
+        CHECK (email IS NOT NULL OR phone IS NOT NULL)
+      );
+      INSERT INTO users_new (id, name, email, password_hash, role, studio_name, created_at)
+        SELECT id, name, email, password_hash, role, studio_name, created_at FROM users;
+      DROP TABLE users;
+      ALTER TABLE users_new RENAME TO users;
+
+      ALTER TABLE photos RENAME COLUMN assigned_email TO assigned_to;
+      ALTER TABLE photos ADD COLUMN storage TEXT NOT NULL DEFAULT 'local';
+
+      CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+    `);
+  },
+];
+
+function migrate(db) {
+  const current = db.pragma('user_version', { simple: true });
+  for (let v = Math.max(current, 1) + 1; v <= MIGRATIONS.length; v += 1) {
+    // Table rebuilds need foreign keys off (SQLite's documented procedure), then a check.
+    db.pragma('foreign_keys = OFF');
+    try {
+      db.transaction(() => {
+        MIGRATIONS[v - 1](db);
+        const broken = db.pragma('foreign_key_check');
+        if (broken.length) throw new Error(`Migration ${v} broke foreign keys: ${JSON.stringify(broken[0])}`);
+        db.pragma(`user_version = ${v}`);
+      })();
+    } finally {
+      db.pragma('foreign_keys = ON');
+    }
+  }
+}
+
 function openDb(file) {
   if (file !== ':memory:') fs.mkdirSync(path.dirname(file), { recursive: true });
   const db = new Database(file);
   db.pragma('journal_mode = WAL');
   db.pragma('foreign_keys = ON');
   db.exec(SCHEMA);
+  if (db.pragma('user_version', { simple: true }) === 0) db.pragma('user_version = 1');
+  migrate(db);
   return db;
 }
 

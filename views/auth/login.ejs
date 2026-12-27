@@ -1,15 +1,22 @@
 <%- include('../partials/head') %>
 <section class="auth-card">
-  <h1>Welcome back</h1>
-  <p class="muted">Sign in to see your family's photos.</p>
+  <h1><%= page.heading %></h1>
+  <p class="muted"><%= page.intro %></p>
   <% if (error) { %><div class="flash flash-error"><%= error %></div><% } %>
-  <form method="post" action="/login" class="form">
+  <form method="post" action="<%= page.path %>" class="form">
     <input type="hidden" name="_csrf" value="<%= csrfToken %>">
     <input type="hidden" name="next" value="<%= next %>">
-    <label>E-mail <input type="email" name="email" value="<%= form.email || '' %>" autocomplete="email" required autofocus></label>
+    <label>Mobile number or e-mail
+      <input name="identifier" value="<%= form.identifier || '' %>" autocomplete="username" inputmode="email" placeholder="e.g. 98765 43210" required autofocus>
+    </label>
     <label>Password <input type="password" name="password" autocomplete="current-password" required></label>
     <button class="btn btn-block">Sign in</button>
   </form>
-  <p class="muted small center">New here? <a href="/register">Create a parent account</a> · <a href="/register?role=photographer">Photographer sign-up</a></p>
+  <% if (!page.staff) { %>
+    <p class="muted small center">
+      <% if (signupOpen) { %>New here? <a href="/register">Create a family account</a><br><% } %>
+      Forgot your password? Ask your photographer or contact us.
+    </p>
+  <% } %>
 </section>
 <%- include('../partials/foot') %>

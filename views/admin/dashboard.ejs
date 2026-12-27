@@ -1,0 +1,56 @@
+<%- include('../partials/head') %>
+<div class="page-head">
+  <div>
+    <h1>Administration</h1>
+    <p class="muted">New photos are stored on <strong><%= storageDriver === 'r2' ? 'Cloudflare R2' : 'this server’s disk' %></strong> · <a href="/admin/settings">Settings</a></p>
+  </div>
+  <div class="stats">
+    <div><strong><%= counts.parents %></strong><span>parents</span></div>
+    <div><strong><%= counts.photographers %></strong><span>photographers</span></div>
+    <div><strong><%= counts.photos %></strong><span>photos</span></div>
+    <div><strong><%= counts.journals %></strong><span>memory books</span></div>
+  </div>
+</div>
+
+<div class="studio">
+  <section>
+    <h2>Photographers</h2>
+    <% if (!photographers.length) { %><div class="empty"><p>No photographers yet. Create the first account using the form.</p></div><% } %>
+    <div class="client-list">
+      <% photographers.forEach(function (p) { %>
+        <div class="client user-row <%= p.disabled ? 'is-disabled' : '' %>">
+          <span class="avatar"><%= p.name.charAt(0).toUpperCase() %></span>
+          <span class="client-info">
+            <strong><%= p.name %><% if (p.studio_name) { %> <span class="muted">· <%= p.studio_name %></span><% } %></strong>
+            <span class="muted small"><%= [p.phone, p.email].filter(Boolean).join(' · ') %></span>
+            <span class="muted small"><%= p.photo_count %> photos · <%= p.family_count %> families<% if (p.must_change_password) { %> · hasn't signed in yet<% } %></span>
+          </span>
+          <% if (p.disabled) { %><span class="pill pill-warn">Turned off</span><% } %>
+          <span class="row-actions">
+            <form method="post" action="/admin/users/<%= p.id %>/reset-password" data-confirm="Reset <%= p.name %>'s password? Their current password will stop working.">
+              <input type="hidden" name="_csrf" value="<%= csrfToken %>"><button class="btn btn-ghost btn-small">Reset password</button>
+            </form>
+            <form method="post" action="/admin/users/<%= p.id %>/toggle" <% if (!p.disabled) { %>data-confirm="Turn off <%= p.name %>'s account? They won't be able to sign in; their photos stay with families."<% } %>>
+              <input type="hidden" name="_csrf" value="<%= csrfToken %>"><button class="btn btn-small <%= p.disabled ? 'btn-ghost' : 'btn-danger-ghost' %>"><%= p.disabled ? 'Turn on' : 'Turn off' %></button>
+            </form>
+          </span>
+        </div>
+      <% }) %>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Add a photographer</h2>
+    <p class="muted small">They sign in at <strong>/studio/login</strong> — that page isn't linked anywhere on the site. A temporary password is created for you to pass on.</p>
+    <% if (error) { %><div class="flash flash-error"><%= error %></div><% } %>
+    <form method="post" action="/admin/photographers" class="form">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <label>Name <input name="name" value="<%= form.name || '' %>" maxlength="80" required></label>
+      <label>Studio name <span class="opt">optional</span><input name="studio_name" value="<%= form.studio_name || '' %>" maxlength="80"></label>
+      <label>Mobile number <input type="tel" name="phone" value="<%= form.phone || '' %>" placeholder="e.g. 98765 43210"></label>
+      <label>E-mail <span class="opt">mobile, e-mail or both — either can be used to sign in</span><input type="email" name="email" value="<%= form.email || '' %>"></label>
+      <button class="btn">Create photographer account</button>
+    </form>
+  </section>
+</div>
+<%- include('../partials/foot') %>

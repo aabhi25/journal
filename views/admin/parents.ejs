@@ -1,0 +1,38 @@
+<%- include('../partials/head') %>
+<div class="page-head">
+  <div>
+    <h1>Parents</h1>
+    <p class="muted">Families who signed up, or whose account a photographer created.</p>
+  </div>
+  <form method="get" action="/admin/parents" class="inline-form search">
+    <input type="search" name="q" value="<%= search %>" placeholder="Search name, mobile or e-mail" aria-label="Search parents">
+    <button class="btn btn-ghost">Search</button>
+  </form>
+</div>
+<% if (!parents.length) { %><div class="empty"><p><%= search ? 'No parents match that search.' : 'No parent accounts yet.' %></p></div><% } %>
+<div class="client-list">
+  <% parents.forEach(function (p) { %>
+    <div class="client user-row <%= p.disabled ? 'is-disabled' : '' %>">
+      <span class="avatar"><%= p.name.charAt(0).toUpperCase() %></span>
+      <span class="client-info">
+        <strong><%= p.name %></strong>
+        <span class="muted small"><%= [p.phone, p.email].filter(Boolean).join(' · ') %></span>
+        <span class="muted small">
+          <%= p.photo_count %> photos · <%= p.child_count %> child<%= p.child_count === 1 ? '' : 'ren' %> ·
+          <%= p.created_by_name ? 'added by ' + (p.created_by_studio || p.created_by_name) : 'signed up' %> <%= formatDate(p.created_at, 'short') %>
+          <% if (p.must_change_password) { %> · hasn't signed in yet<% } %>
+        </span>
+      </span>
+      <% if (p.disabled) { %><span class="pill pill-warn">Turned off</span><% } %>
+      <span class="row-actions">
+        <form method="post" action="/admin/users/<%= p.id %>/reset-password" data-confirm="Reset <%= p.name %>'s password? Their current password will stop working.">
+          <input type="hidden" name="_csrf" value="<%= csrfToken %>"><button class="btn btn-ghost btn-small">Reset password</button>
+        </form>
+        <form method="post" action="/admin/users/<%= p.id %>/toggle" <% if (!p.disabled) { %>data-confirm="Turn off <%= p.name %>'s account? They won't be able to sign in until you turn it back on."<% } %>>
+          <input type="hidden" name="_csrf" value="<%= csrfToken %>"><button class="btn btn-small <%= p.disabled ? 'btn-ghost' : 'btn-danger-ghost' %>"><%= p.disabled ? 'Turn on' : 'Turn off' %></button>
+        </form>
+      </span>
+    </div>
+  <% }) %>
+</div>
+<%- include('../partials/foot') %>

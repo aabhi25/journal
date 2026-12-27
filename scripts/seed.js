@@ -2,21 +2,25 @@
 
 /**
  * Fill the app with demo data so you can click around:
- *   photographer  studio@demo.test / demo1234
- *   parent        parent@demo.test / demo1234
+ *   superadmin    admin@demo.test  / demo1234   (sign in at /admin/login)
+ *   photographer  studio@demo.test / demo1234   (sign in at /studio/login)
+ *   parent        98765 43210 or parent@demo.test / demo1234
  * Photos are generated illustrations (no real people).
  */
 const path = require('path');
 const crypto = require('crypto');
 const sharp = require('sharp');
-const bcrypt = require('bcryptjs');
 const { openDb } = require('../src/db');
 const { Storage } = require('../src/storage');
+const { Settings } = require('../src/settings');
+const { makeAccounts } = require('../src/accounts');
 const { ingestUploads } = require('../src/ingest');
 
 const dataDir = path.resolve(process.env.DATA_DIR || path.join(__dirname, '..', 'data'));
 const db = openDb(path.join(dataDir, 'app.db'));
-const storage = new Storage(path.join(dataDir, 'media'));
+// Seeded photos always go to local disk (the settings key isn't needed for that).
+const storage = new Storage(path.join(dataDir, 'media'), new Settings(db, 'seed'));
+const accounts = makeAccounts(db);
 const PASSWORD = 'demo1234';
 
 const PALETTES = [
@@ -51,11 +55,10 @@ async function makeFiles(labels, offset) {
   return files;
 }
 
-function user(name, email, role, studio) {
-  const existing = db.prepare('SELECT id FROM users WHERE email = ?').get(email);
+function user(name, email, role, studioName, phone = null) {
+  const existing = accounts.find({ email });
   if (existing) return existing.id;
-  return Number(db.prepare('INSERT INTO users (name, email, password_hash, role, studio_name) VALUES (?, ?, ?, ?, ?)')
-    .run(name, email, bcrypt.hashSync(PASSWORD, 10), role, studio || null).lastInsertRowid);
+  return accounts.create({ name, email, phone, password: PASSWORD, role, studioName }).id;
 }
 
 async function main() {
@@ -64,14 +67,15 @@ async function main() {
     return;
   }
   const ctx = { db, storage };
+  user('Demo Admin', 'admin@demo.test', 'admin');
   const studioId = user('Sam Okafor', 'studio@demo.test', 'photographer', 'Sunny Day Studio');
-  const parentId = user('Alex Rivera', 'parent@demo.test', 'parent');
+  const parentId = user('Alex Rivera', 'parent@demo.test', 'parent', null, '+919876543210');
   const addChild = db.prepare('INSERT INTO children (parent_id, name, birthdate) VALUES (?, ?, ?)');
   const maya = Number(addChild.run(parentId, 'Maya', '2025-03-14').lastInsertRowid);
   const leo = Number(addChild.run(parentId, 'Leo', '2022-08-02').lastInsertRowid);
 
   const shoot = async (labels, offset, fields) => ingestUploads(ctx, await makeFiles(labels, offset), fields);
-  const studio = { uploadedBy: studioId, source: 'photographer', parentId, assignedEmail: 'parent@demo.test' };
+  const studio = { uploadedBy: studioId, source: 'photographer', parentId, assignedTo: '+919876543210' };
   const own = { uploadedBy: parentId, source: 'parent', parentId };
 
   const newborn = await shoot(['Hello world', 'Tiny toes', 'Sleepy smile'], 0,
@@ -89,8 +93,8 @@ async function main() {
   const leoPics = await shoot(['Sandcastle', 'Bike ride', 'Dino museum'], 13, { ...own, childId: leo });
   ['2025-07-08', '2026-05-30', '2026-11-12'].forEach((d, k) => db.prepare('UPDATE photos SET taken_on = ? WHERE id = ?').run(d, leoPics.saved[k]));
 
-  // A family who hasn't signed up yet: these appear when newfamily@demo.test registers.
-  await shoot(['Garden party', 'Twins!'], 16, { uploadedBy: studioId, source: 'photographer', assignedEmail: 'newfamily@demo.test', caption: 'Garden session', takenOn: '2026-09-07' });
+  // A family without an account yet: these appear when someone signs up with 91234 56789.
+  await shoot(['Garden party', 'Twins!'], 16, { uploadedBy: studioId, source: 'photographer', assignedTo: '+919123456789', caption: 'Garden session', takenOn: '2026-09-07' });
 
   const journalId = Number(db.prepare('INSERT INTO journals (parent_id, child_id, title, subtitle, theme, cover_photo_id) VALUES (?, ?, ?, ?, ?, ?)')
     .run(parentId, maya, 'Maya’s First Year', 'Little hands, big adventures', 'blush', newborn.saved[2]).lastInsertRowid);
@@ -108,9 +112,10 @@ async function main() {
   });
 
   console.log(`Demo data created (${fresh.saved.length} unseen studio photos waiting for the parent).`);
-  console.log(`  Photographer: studio@demo.test / ${PASSWORD}`);
-  console.log(`  Parent:       parent@demo.test / ${PASSWORD}`);
-  console.log('  Try registering newfamily@demo.test as a parent to see pending photos get claimed.');
+  console.log(`  Superadmin:   admin@demo.test / ${PASSWORD}    at /admin/login`);
+  console.log(`  Photographer: studio@demo.test / ${PASSWORD}   at /studio/login`);
+  console.log(`  Parent:       98765 43210 (or parent@demo.test) / ${PASSWORD}   at /login`);
+  console.log('  Sign up as a parent with mobile 91234 56789 to see waiting photos get claimed.');
 }
 
 main().catch((err) => { console.error(err); process.exit(1); });

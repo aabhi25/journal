@@ -2,15 +2,24 @@
 <p class="crumbs"><a href="/studio">← Studio</a></p>
 <div class="page-head">
   <div>
-    <h1><%= parent ? parent.name : email %></h1>
+    <h1><%= parent ? parent.name : identifier %></h1>
     <p class="muted">
-      <%= email %> ·
-      <% if (parent) { %>Has an account<% if (children.length) { %> · <%= children.map(c => c.name).join(', ') %><% } %>
-      <% } else { %><span class="pill pill-warn">Awaiting sign-up</span> Photos will appear once they register with this e-mail.<% } %>
+      <%= identifier %><% if (parent && parent.email && parent.email !== identifier) { %> · <%= parent.email %><% } %> ·
+      <% if (parent) { %><%= parent.must_change_password ? 'Hasn’t signed in yet' : 'Has signed in' %><% if (children.length) { %> · <%= children.map(c => c.name).join(', ') %><% } %>
+      <% } else { %><span class="pill pill-warn">No account yet</span> Photos will appear when they sign up with this <%= identifier.includes('@') ? 'e-mail' : 'number' %>.<% } %>
     </p>
   </div>
-  <div class="actions"><a class="btn" href="/studio?email=<%= encodeURIComponent(email) %>">Upload more</a></div>
+  <div class="actions">
+    <a class="btn" href="/studio?client=<%= encodeURIComponent(identifier) %>">Upload photos</a>
+    <% if (!parent) { %><a class="btn btn-ghost" href="/studio/families/new?for=<%= encodeURIComponent(identifier) %>">Create their account</a><% } %>
+    <% if (createdByMe && parent.must_change_password) { %>
+      <form method="post" action="/studio/families/<%= parent.id %>/reset-password" data-confirm="Create a new temporary password for <%= parent.name %>? The old one will stop working.">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>"><button class="btn btn-ghost">New temporary password</button>
+      </form>
+    <% } %>
+  </div>
 </div>
+<% if (!photos.length) { %><div class="empty"><p>No photos delivered yet.</p><a class="btn" href="/studio?client=<%= encodeURIComponent(identifier) %>">Upload photos for <%= parent ? parent.name : identifier %></a></div><% } %>
 
 <div class="studio-photos">
   <% photos.forEach(function (p) { %>
@@ -35,7 +44,7 @@
             </label>
           <% } %>
           <label>Date taken <input type="date" name="taken_on" value="<%= p.taken_on || '' %>"></label>
-          <label>Deliver to e-mail <input type="email" name="assigned_email" value="<%= p.assigned_email %>" required></label>
+          <label>Deliver to (mobile or e-mail) <input name="deliver_to" value="<%= p.assigned_to %>" required></label>
           <button class="btn btn-small">Save</button>
         </form>
         <form method="post" action="/studio/photos/<%= p.id %>/delete" data-confirm="Delete this photo? The family will no longer see it.">

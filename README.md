@@ -1,6 +1,16 @@
 # Little Moments
 
-A family photo journal. **Photographers** deliver session photos straight to a family's library. **Parents** see those photos, add their own, organise everything by child, and build **memory books**: page-by-page journals of photos and stories that you can flip through or print.
+A family photo journal. **Parents** sign in to see the photos their photographer delivered, add their own, organise everything by child, and build **memory books**: page-by-page journals of photos and stories that you can flip through or print.
+
+The public site is for parents only. **Photographers** and the **superadmin** sign in on separate pages that aren't linked anywhere.
+
+| Who          | Signs in at      | How the account is made |
+|--------------|------------------|-------------------------|
+| Parent       | `/login`         | They sign up, or a photographer creates the account from their mobile number |
+| Photographer | `/studio/login`  | The superadmin creates it |
+| Superadmin   | `/admin/login`   | `npm run create-admin` on the server |
+
+Everyone can sign in with a **mobile number or e-mail**. Accounts created by someone else get a **temporary password**, and the person must choose their own the first time they sign in.
 
 ## Quick start
 
@@ -10,24 +20,49 @@ npm run seed     # optional: demo accounts and sample photos
 npm start        # http://localhost:3000
 ```
 
-Demo accounts (after `npm run seed`):
+Demo accounts (after `npm run seed`), all with password `demo1234`:
 
-| Role         | E-mail             | Password   |
-|--------------|--------------------|------------|
-| Photographer | `studio@demo.test` | `demo1234` |
-| Parent       | `parent@demo.test` | `demo1234` |
+| Role         | Sign in at      | With                              |
+|--------------|-----------------|-----------------------------------|
+| Superadmin   | `/admin/login`  | `admin@demo.test`                 |
+| Photographer | `/studio/login` | `studio@demo.test`                |
+| Parent       | `/login`        | `98765 43210` or `parent@demo.test` |
 
-The seed also leaves two photos assigned to `newfamily@demo.test`, a family with no account yet. Register a parent account with that e-mail and the photos show up straight away.
+The seed also leaves two photos waiting for mobile number `91234 56789`. Sign up as a parent with that number, or create the family from the studio, and the photos show up straight away.
+
+### Your superadmin account
+
+```bash
+npm run create-admin -- --email you@example.com --name "Your Name"
+```
+
+This prints a temporary password. Sign in at `/admin/login` and choose your own. Running it again for the same e-mail resets the password, which is how you get back in if you're locked out. `--phone 98765 43210` works instead of, or as well as, `--email`.
+
+### Upgrading an existing install
+
+```bash
+git pull && npm install && npm start
+```
+
+The database upgrades itself on start, and existing users, photos and books are kept. Then run `npm run create-admin` (above). Photographer invite codes no longer exist; the superadmin creates photographer accounts.
 
 Run the tests with `npm test`.
 
 ## What it does
 
+### Superadmin (`/admin`)
+- **Photographers**: create accounts (name, studio, mobile and/or e-mail), reset passwords, and turn accounts off or on.
+- **Parents**: search all families, see who added them, reset passwords, and turn accounts off or on.
+- **Settings**:
+  - **Photo storage**: this server's disk, or **Cloudflare R2**.
+  - **Parent sign-up**: on or off. When off, only photographers create parent accounts.
+  - **Default country code**: added to 10-digit mobile numbers (91 by default), so `98765 43210` and `+91 98765-43210` are recognised as the same number.
+
 ### Photographers (`/studio`)
-- Sign up with an **invite code** (so random visitors can't become photographers).
-- Upload up to 30 photos at once and **assign them to a family by the parent's e-mail**. If the parent already has an account, you can also tag a child.
-- If the family hasn't signed up yet, the photos wait and are **claimed automatically** when someone registers with that e-mail.
-- See every family you've delivered to, which photos the parents have viewed, and edit captions, dates and child tags. You can also move a photo to a different family (fixing a wrong e-mail) or delete it.
+- **Add a family**: enter the parent's name, mobile number, optional e-mail and children's names. You get a temporary password and a ready-to-send message to copy into WhatsApp or SMS. Until the parent signs in for the first time, you can issue a new temporary password. After that, only the superadmin can reset it.
+- **Deliver photos**: upload up to 30 photos at once to a family, chosen from your list or by typing a mobile number or e-mail. You can tag a child as you upload.
+- If no account exists for that number yet, the photos wait. They appear as soon as the family signs up or you create their account.
+- See which photos parents have viewed. You can edit captions, dates and child tags, move a photo to the right family, or delete it.
 
 ### Parents
 - **Home**: children, new photos from the photographer (with a "new" badge until viewed), recent memory books.
@@ -37,49 +72,61 @@ Run the tests with `npm test`.
 - **Book reader**: a full-screen, page-turning reader (arrow keys, swipe or buttons) that shows the child's age on each page. **Print / save as PDF** gives one page per sheet.
 
 ### Privacy and security
-- Images are never public. Every image request is checked: only the family it belongs to and the photographer who uploaded it can see it.
+- Images are never public, on disk or in R2. Every image request goes through the app and is checked: only the family it belongs to and the photographer who uploaded it can see it. The R2 bucket stays private.
+- Photographer and admin credentials don't work on the parent sign-in page, and every sign-in page gives the same error, so none of them reveal which accounts exist. Turned-off accounts are signed out immediately.
 - Web-sized copies and thumbnails are auto-rotated and **stripped of EXIF metadata, including GPS location**. The untouched original is kept for download.
-- Passwords are hashed with bcrypt. Sessions use signed, HTTP-only, SameSite cookies. Every form has CSRF protection, sign-in and sign-up are rate-limited, and security headers (including a strict Content Security Policy) are set with Helmet.
+- Passwords are hashed with bcrypt, and temporary passwords must be replaced at first sign-in. Sessions use signed, HTTP-only, SameSite cookies. Every form has CSRF protection, sign-in and sign-up are rate-limited, and security headers (including a strict Content Security Policy) are set with Helmet.
 - Parents can delete their own uploads. Photos delivered by a photographer can only be removed by that photographer.
+
+## Cloudflare R2
+
+1. In the Cloudflare dashboard, open **R2** and create a bucket (for example `little-moments-photos`). Leave public access **off**.
+2. Under **R2 → Manage API tokens**, create a token with **Object Read & Write** permission for that bucket. Copy the **Access Key ID** and **Secret Access Key**.
+3. Note your **Account ID** (shown on the R2 overview page).
+4. In Little Moments, sign in as superadmin and go to **Settings → Photo storage**. Choose **Cloudflare R2**, fill in the four fields and save.
+
+Saving runs a connection test first: it writes, reads and deletes a small file. If the test fails you'll see why, and nothing changes. From then on, new uploads go to R2. Photos uploaded earlier stay on the server's disk and keep working. The secret key is stored encrypted using `SESSION_SECRET`, so keep that value stable. If it changes, re-enter the secret key.
 
 ## Configuration
 
-| Variable                   | Default                       | Purpose |
-|----------------------------|-------------------------------|---------|
-| `PORT`                     | `3000`                        | HTTP port |
-| `DATA_DIR`                 | `./data`                      | Where the SQLite database and photos are stored |
-| `PHOTOGRAPHER_INVITE_CODE` | generated, printed at startup | Code photographers need to sign up |
-| `SESSION_SECRET`           | generated, saved in `DATA_DIR`| Signs session cookies |
-| `SECURE_COOKIES`           | `false`                       | Set to `true` when served over HTTPS |
-| `TRUST_PROXY`              | unset                         | Set to `1` behind a reverse proxy or load balancer |
+| Variable          | Default                        | Purpose |
+|-------------------|--------------------------------|---------|
+| `PORT`            | `3000`                         | HTTP port |
+| `DATA_DIR`        | `./data`                       | Where the SQLite database and locally stored photos live |
+| `SESSION_SECRET`  | generated, saved in `DATA_DIR` | Signs session cookies and encrypts stored secrets (R2 key) |
+| `SECURE_COOKIES`  | `false`                        | Set to `true` when served over HTTPS |
+| `TRUST_PROXY`     | unset                          | Set to `1` behind a reverse proxy or load balancer |
 
-Back up the whole `DATA_DIR` folder: it contains the database (`app.db`) and every photo (`media/`).
+Back up the whole `DATA_DIR` folder: it contains the database (`app.db`), the session secret and any photos stored on disk.
 
 ## How it's built
 
 - **Node.js 20+, Express 5**, server-rendered **EJS** pages. A small `public/js/app.js` adds upload previews, the photographer's e-mail lookup, the photo picker and the book reader. Every page still works without JavaScript.
-- **SQLite** (better-sqlite3) for data and the local disk for photos, so there are no external services to set up.
+- **SQLite** (better-sqlite3) for data. Photos go on the local disk or in **Cloudflare R2**, through the AWS S3 SDK, which R2 is compatible with.
 - **sharp** builds a 2000px web copy and a 640px thumbnail for each upload; **exifr** reads the date taken.
 
 ```
 server.js              entry point (config, secrets, listen)
 src/app.js             Express app factory
 src/db.js              schema
-src/storage.js         image processing and file storage
+src/storage.js         image processing; local disk and Cloudflare R2 backends
+src/settings.js        admin settings (secrets encrypted)
+src/accounts.js        sign-in by e-mail or mobile, account creation, claiming waiting photos
+src/routes/admin.js    superadmin panel
 src/ingest.js          shared upload pipeline (parents and photographers)
 src/middleware.js      auth, roles, CSRF, flash messages, uploads
-src/routes/            auth, studio (photographer), family (parent), journals, media
+src/routes/            auth, admin, studio (photographer), family (parent), journals, media
 views/                 EJS templates
 public/                CSS, JS, favicon
 scripts/seed.js        demo data
+scripts/create-admin.js  create or reset a superadmin
 test/app.test.js       integration tests
 ```
 
 ## Before running this for real families
 
-This is a complete, working first version. For a public launch you'd typically add:
-- **Password reset and e-mail notifications** ("Your photos are ready!"). Both need an e-mail provider, which isn't included.
-- **Cloud storage and a managed database** (for example S3 or R2 for photos and Postgres for data) if you run more than one server. Today, storage goes through `src/storage.js`, so swapping it out is contained to that file.
-- **An admin area** to manage photographers. Today, access is controlled by the invite code.
+- **Password reset by SMS or e-mail.** Today a photographer or the superadmin resets a password and passes it on. Self-service reset needs an SMS or e-mail provider.
+- **Notifications** ("Your photos are ready!"), for the same reason.
+- **Moving existing photos into R2.** Switching to R2 affects new uploads only. Photos already on disk stay there and keep working, but aren't copied across.
 - **HEIC support** (iPhone's default format). The bundled image library can't decode HEIC, so those files are rejected with a clear message. Most phones export JPEG when sharing.
 - Run it behind HTTPS with `SECURE_COOKIES=true`.

@@ -3,97 +3,119 @@
 const express = require('express');
 const bcrypt = require('bcryptjs');
 const { rateLimit } = require('express-rate-limit');
-const { str, cleanEmail, safeNext } = require('../helpers');
+const { str, cleanEmail, cleanPhone, parseIdentifier, safeNext } = require('../helpers');
+const { HOME, LOGIN } = require('../accounts');
 
-module.exports = function authRoutes({ db, photographerCode }) {
+// The three sign-in pages. Only the parent one is linked from the public site.
+const LOGIN_PAGES = {
+  parent: { path: LOGIN.parent, heading: 'Welcome back', intro: 'Sign in to see your family’s photos.', staff: false },
+  photographer: { path: LOGIN.photographer, heading: 'Studio sign-in', intro: 'For photographers.', staff: true },
+  admin: { path: LOGIN.admin, heading: 'Administrator sign-in', intro: 'Little Moments administration.', staff: true },
+};
+
+module.exports = function authRoutes({ db, settings, accounts, loginAttempts }) {
   const router = express.Router();
 
   const limiter = rateLimit({
     windowMs: 15 * 60 * 1000,
-    limit: 30,
+    limit: loginAttempts,
     standardHeaders: 'draft-7',
     legacyHeaders: false,
-    skip: (req) => req.method !== 'POST',
     handler: (req, res) => res.status(429).render('error', {
       title: 'Too many attempts',
       message: 'Please wait a few minutes before trying again.',
     }),
   });
 
-  const findByEmail = db.prepare('SELECT * FROM users WHERE email = ?');
-  const insertUser = db.prepare(`INSERT INTO users (name, email, password_hash, role, studio_name)
-                                 VALUES (@name, @email, @password_hash, @role, @studio_name)`);
-  const claimPhotos = db.prepare(`UPDATE photos SET parent_id = ?
-                                  WHERE parent_id IS NULL AND assigned_email = ?`);
+  const cc = () => settings.get('country_code');
 
-  const home = (user) => (user.role === 'photographer' ? '/studio' : '/home');
+  for (const [role, page] of Object.entries(LOGIN_PAGES)) {
+    const render = (res, status, extra) => res.status(status).render('auth/login', {
+      title: page.heading, page, form: {}, error: null, next: '', ...extra,
+    });
 
-  router.get('/login', (req, res) => {
-    if (req.user) return res.redirect(home(req.user));
-    res.render('auth/login', { title: 'Sign in', form: {}, error: null, next: safeNext(req.query.next, '') });
-  });
+    router.get(page.path, (req, res) => {
+      if (req.user) return res.redirect(HOME[req.user.role]);
+      render(res, 200, { next: safeNext(req.query.next, '') });
+    });
 
-  router.post('/login', limiter, (req, res) => {
-    const email = str(req.body.email, 254).toLowerCase();
-    const user = email && findByEmail.get(email);
-    const ok = user && bcrypt.compareSync(String(req.body.password || ''), user.password_hash);
-    if (!ok) {
-      return res.status(401).render('auth/login', {
-        title: 'Sign in', form: { email }, error: 'That e-mail and password do not match.', next: safeNext(req.body.next, ''),
-      });
-    }
-    req.session.userId = user.id;
-    res.redirect(safeNext(req.body.next, home(user)));
-  });
+    router.post(page.path, limiter, (req, res) => {
+      const identifier = str(req.body.identifier, 254);
+      const user = accounts.verify(parseIdentifier(identifier, cc()), req.body.password, role);
+      if (!user) {
+        // Same message whatever went wrong, so the page never reveals which accounts exist.
+        return render(res, 401, {
+          form: { identifier }, error: 'Those details don’t match an account.', next: safeNext(req.body.next, ''),
+        });
+      }
+      req.session.userId = user.id;
+      if (user.must_change_password) return res.redirect('/account/password');
+      res.redirect(safeNext(req.body.next, HOME[role]));
+    });
+  }
 
   router.get('/register', (req, res) => {
-    if (req.user) return res.redirect(home(req.user));
-    const role = req.query.role === 'photographer' ? 'photographer' : 'parent';
-    res.render('auth/register', { title: 'Create account', role, form: {}, error: null });
+    if (req.user) return res.redirect(HOME[req.user.role]);
+    res.render('auth/register', { title: 'Create account', form: {}, error: null });
   });
 
   router.post('/register', limiter, (req, res) => {
-    const role = req.body.role === 'photographer' ? 'photographer' : 'parent';
-    const form = {
-      name: str(req.body.name, 80),
-      email: str(req.body.email, 254),
-      studio_name: str(req.body.studio_name, 80),
-    };
-    const fail = (error) => res.status(400).render('auth/register', { title: 'Create account', role, form, error });
+    if (!settings.bool('parent_signup')) return res.redirect('/register');
+    const form = { name: str(req.body.name, 80), phone: str(req.body.phone, 30), email: str(req.body.email, 254) };
+    const fail = (error) => res.status(400).render('auth/register', { title: 'Create account', form, error });
 
-    const email = cleanEmail(form.email);
+    const phone = form.phone ? cleanPhone(form.phone, cc()) : null;
+    const email = form.email ? cleanEmail(form.email) : null;
     const password = String(req.body.password || '');
     if (!form.name) return fail('Please enter your name.');
-    if (!email) return fail('Please enter a valid e-mail address.');
+    if (form.phone && !phone) return fail('Please enter a valid mobile number.');
+    if (form.email && !email) return fail('Please enter a valid e-mail address.');
+    if (!phone && !email) return fail('Please enter your mobile number or e-mail address.');
     if (password.length < 8) return fail('Your password needs at least 8 characters.');
     if (password !== String(req.body.password_confirm || '')) return fail('The two passwords do not match.');
-    if (role === 'photographer' && str(req.body.invite_code, 100) !== photographerCode) {
-      return fail('That photographer invite code is not valid.');
-    }
-    if (findByEmail.get(email)) return fail('An account with that e-mail already exists. Try signing in.');
+    const conflict = accounts.conflict({ email, phone });
+    if (conflict) return fail(`${conflict} Try signing in.`);
 
-    const create = db.transaction(() => {
-      const { lastInsertRowid } = insertUser.run({
-        name: form.name,
-        email,
-        password_hash: bcrypt.hashSync(password, 11),
-        role,
-        studio_name: role === 'photographer' ? form.studio_name || null : null,
-      });
-      const claimed = role === 'parent' ? claimPhotos.run(lastInsertRowid, email).changes : 0;
-      return { id: lastInsertRowid, claimed };
-    });
-    const { id, claimed } = create();
-
-    req.session.userId = Number(id);
-    if (claimed) req.flash('success', `Welcome! Your photographer has already shared ${claimed} photo${claimed === 1 ? '' : 's'} with you.`);
-    else req.flash('success', `Welcome to Little Moments, ${form.name}!`);
-    res.redirect(role === 'photographer' ? '/studio' : '/home');
+    const { id, claimed } = accounts.create({ name: form.name, email, phone, password, role: 'parent' });
+    req.session.userId = id;
+    req.flash('success', claimed
+      ? `Welcome! Your photographer has already shared ${claimed} photo${claimed === 1 ? '' : 's'} with you.`
+      : `Welcome to Little Moments, ${form.name}!`);
+    res.redirect('/home');
   });
 
   router.post('/logout', (req, res) => {
+    const role = req.user && req.user.role;
     req.session = null;
-    res.redirect('/');
+    res.redirect(role && role !== 'parent' ? LOGIN[role] : '/');
+  });
+
+  // ---------- Account / password ----------
+  const signedIn = (req, res, next) => (req.user ? next() : res.redirect('/login'));
+  const findHash = db.prepare('SELECT password_hash FROM users WHERE id = ?');
+
+  router.get('/account', signedIn, (req, res) => res.redirect('/account/password'));
+
+  router.get('/account/password', signedIn, (req, res) => {
+    res.render('auth/password', { title: 'Your password', error: null });
+  });
+
+  router.post('/account/password', signedIn, limiter, (req, res) => {
+    const fail = (error) => res.status(400).render('auth/password', { title: 'Your password', error });
+    const forced = Boolean(req.user.must_change_password);
+    const current = String(req.body.current_password || '');
+    const password = String(req.body.password || '');
+    if (!forced && !bcrypt.compareSync(current, findHash.get(req.user.id).password_hash)) {
+      return fail('Your current password is not right.');
+    }
+    if (password.length < 8) return fail('Your new password needs at least 8 characters.');
+    if (password !== String(req.body.password_confirm || '')) return fail('The two passwords do not match.');
+    if (forced && bcrypt.compareSync(password, findHash.get(req.user.id).password_hash)) {
+      return fail('Please choose a password different from the temporary one.');
+    }
+    accounts.setPassword(req.user.id, password, false);
+    req.flash('success', forced ? 'Your password is set. Welcome to Little Moments!' : 'Your password has been changed.');
+    res.redirect(HOME[req.user.role]);
   });
 
   return router;

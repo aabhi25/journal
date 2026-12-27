@@ -6,7 +6,7 @@
   </div>
   <div class="stats">
     <div><strong><%= stats.photos || 0 %></strong><span>photos delivered</span></div>
-    <div><strong><%= stats.clients || 0 %></strong><span>families</span></div>
+    <div><strong><%= stats.families %></strong><span>families</span></div>
     <div><strong><%= stats.viewed || 0 %></strong><span>viewed by parents</span></div>
   </div>
 </div>
@@ -14,12 +14,15 @@
 <div class="studio">
   <section class="card">
     <h2>Deliver photos</h2>
-    <form method="post" action="/studio/upload" enctype="multipart/form-data" class="form" data-upload-form data-studio-form>
+    <form method="post" action="/studio/upload" enctype="multipart/form-data" class="form" data-upload-form>
       <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-      <label>Parent's e-mail
-        <input type="email" name="email" value="<%= prefillEmail %>" placeholder="parent@example.com" autocomplete="off" required data-client-email>
+      <label>Parent's mobile number or e-mail
+        <input name="client" value="<%= prefill %>" placeholder="e.g. 98765 43210" autocomplete="off" list="family-list" required data-client>
       </label>
-      <p class="lookup muted small" data-lookup aria-live="polite">Enter the e-mail the family uses (or will use) for their Little Moments account.</p>
+      <datalist id="family-list">
+        <% families.forEach(function (f) { %><option value="<%= f.identifier %>"><%= f.parent_name || '' %></option><% }) %>
+      </datalist>
+      <p class="lookup muted small" data-lookup aria-live="polite">Pick one of your families or type a mobile number.</p>
       <div class="row-2">
         <label>Child <span class="opt">optional</span>
           <select name="child_id" data-child-select disabled>
@@ -35,20 +38,24 @@
   </section>
 
   <section>
-    <h2>Families</h2>
-    <% if (!clients.length) { %>
-      <div class="empty"><p>Families you deliver photos to will show up here.</p></div>
+    <div class="section-head"><h2>Families</h2><a href="/studio/families/new">+ Add a family</a></div>
+    <% if (!families.length) { %>
+      <div class="empty">
+        <p>Create an account for a family with their mobile number, then deliver their photos.</p>
+        <a class="btn" href="/studio/families/new">Add a family</a>
+      </div>
     <% } %>
     <div class="client-list">
-      <% clients.forEach(function (c) { %>
-        <a class="client" href="/studio/clients/<%= encodeURIComponent(c.email) %>">
-          <img src="/media/<%= c.latest_photo_id %>/thumb" alt="" loading="lazy">
+      <% families.forEach(function (f) { %>
+        <a class="client" href="/studio/clients/<%= encodeURIComponent(f.identifier) %>">
+          <% if (f.latest_photo_id) { %><img src="/media/<%= f.latest_photo_id %>/thumb" alt="" loading="lazy"><% } else { %><span class="client-placeholder"><%= (f.parent_name || '?').charAt(0).toUpperCase() %></span><% } %>
           <span class="client-info">
-            <strong><%= c.parent_name || c.email %></strong>
-            <% if (c.parent_name) { %><span class="muted small"><%= c.email %></span><% } %>
-            <span class="muted small"><%= c.photo_count %> photo<%= c.photo_count === 1 ? '' : 's' %> · last <%= formatDate(c.last_upload, 'short') %></span>
+            <strong><%= f.parent_name || f.identifier %></strong>
+            <% if (f.parent_name) { %><span class="muted small"><%= f.identifier %></span><% } %>
+            <span class="muted small"><%= f.photo_count %> photo<%= f.photo_count === 1 ? '' : 's' %><% if (f.photo_count) { %> · last <%= formatDate(f.last_activity, 'short') %><% } %></span>
           </span>
-          <% if (c.pending) { %><span class="pill pill-warn" title="This family hasn't created an account yet">Awaiting sign-up</span><% } %>
+          <% if (!f.parent_id) { %><span class="pill pill-warn" title="No account with this number or e-mail yet">No account yet</span>
+          <% } else if (f.awaitingFirstLogin) { %><span class="pill" title="They haven't signed in with their temporary password yet">Not signed in yet</span><% } %>
         </a>
       <% }) %>
     </div>

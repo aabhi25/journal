@@ -2,18 +2,29 @@
 
 const crypto = require('crypto');
 const multer = require('multer');
+const { LOGIN } = require('./accounts');
 
 const MAX_FILES = 30;
 const MAX_FILE_MB = 25;
 
 function loadUser(db) {
-  const stmt = db.prepare('SELECT id, name, email, role, studio_name FROM users WHERE id = ?');
+  const stmt = db.prepare(`SELECT id, name, email, phone, role, studio_name, must_change_password, created_by
+                           FROM users WHERE id = ? AND disabled = 0`);
   return (req, res, next) => {
     req.user = req.session.userId ? stmt.get(req.session.userId) || null : null;
     if (req.session.userId && !req.user) delete req.session.userId;
     res.locals.user = req.user;
     next();
   };
+}
+
+/** Accounts made with a temporary password must choose their own before anything else. */
+function forcePasswordChange(req, res, next) {
+  if (req.user && req.user.must_change_password && !['/account/password', '/logout'].includes(req.path)) {
+    if (req.method === 'GET' && !req.path.startsWith('/media/')) return res.redirect('/account/password');
+    return res.status(403).render('error', { title: 'Choose a password', message: 'Please choose a new password first.' });
+  }
+  next();
 }
 
 function flash(req, res, next) {
@@ -54,14 +65,9 @@ function csrfForForms(req, res, next) {
 
 function requireRole(role) {
   return (req, res, next) => {
-    if (!req.user) return res.redirect(`/login?next=${encodeURIComponent(req.originalUrl)}`);
+    if (!req.user) return res.redirect(`${LOGIN[role] || '/login'}?next=${encodeURIComponent(req.originalUrl)}`);
     if (role && req.user.role !== role) {
-      return res.status(403).render('error', {
-        title: 'Not available',
-        message: role === 'parent'
-          ? 'This page is for parent accounts.'
-          : 'This page is for photographer accounts.',
-      });
+      return res.status(403).render('error', { title: 'Not available', message: 'This page isn’t part of your account.' });
     }
     next();
   };
@@ -89,4 +95,4 @@ function receivePhotos(storage) {
   });
 }
 
-module.exports = { loadUser, flash, csrfToken, verifyCsrf, csrfForForms, requireRole, receivePhotos, MAX_FILES };
+module.exports = { loadUser, forcePasswordChange, flash, csrfToken, verifyCsrf, csrfForForms, requireRole, receivePhotos, MAX_FILES };

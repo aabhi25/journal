@@ -63,6 +63,43 @@ function cleanEmail(v) {
   return EMAIL.test(e) ? e : null;
 }
 
+/**
+ * Normalise a mobile number to +<country><number>. A 10-digit number typed
+ * without a country code gets the configured default (e.g. 91 for India).
+ */
+function cleanPhone(v, countryCode = '') {
+  const raw = String(v == null ? '' : v).trim();
+  if (!raw || /[a-z@]/i.test(raw)) return null;
+  let plus = raw.startsWith('+');
+  let digits = raw.replace(/\D/g, '');
+  if (!plus && digits.startsWith('00')) { digits = digits.slice(2); plus = true; }
+  if (!plus) {
+    digits = digits.replace(/^0+/, '');
+    const cc = String(countryCode || '').replace(/\D/g, '');
+    if (cc && digits.length === 10) digits = cc + digits;
+  }
+  return digits.length >= 8 && digits.length <= 15 ? `+${digits}` : null;
+}
+
+/** "e-mail or mobile number" field -> { email } or { phone } or null. */
+function parseIdentifier(v, countryCode) {
+  const s = str(v, 254);
+  if (s.includes('@')) {
+    const email = cleanEmail(s);
+    return email ? { email, value: email } : null;
+  }
+  const phone = cleanPhone(s, countryCode);
+  return phone ? { phone, value: phone } : null;
+}
+
+/** Easy-to-read temporary password, e.g. "K7PM-Q2XD" (no 0/O/1/I/L). */
+function tempPassword() {
+  const alphabet = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+  const bytes = require('crypto').randomBytes(8);
+  const chars = [...bytes].map((b) => alphabet[b % alphabet.length]);
+  return `${chars.slice(0, 4).join('')}-${chars.slice(4).join('')}`;
+}
+
 /** Only allow same-site relative redirects. */
 function safeNext(v, fallback) {
   return typeof v === 'string' && v.startsWith('/') && !v.startsWith('//') && !v.startsWith('/\\') ? v : fallback;
@@ -95,4 +132,7 @@ const THEMES = {
   sage: 'Sage green',
 };
 
-module.exports = { cleanDate, formatDate, ageOn, ageLine, str, intOrNull, cleanEmail, safeNext, groupByMonth, THEMES };
+module.exports = {
+  cleanDate, formatDate, ageOn, ageLine, str, intOrNull, cleanEmail, cleanPhone, parseIdentifier, tempPassword,
+  safeNext, groupByMonth, THEMES,
+};

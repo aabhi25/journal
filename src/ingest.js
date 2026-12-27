@@ -14,10 +14,10 @@ function fileName(f) {
  */
 async function ingestUploads({ db, storage }, files, fields) {
   const insert = db.prepare(`
-    INSERT INTO photos (file_key, original_ext, original_name, width, height, uploaded_by, source,
-                        parent_id, assigned_email, child_id, caption, taken_on, seen)
-    VALUES (@file_key, @original_ext, @original_name, @width, @height, @uploaded_by, @source,
-            @parent_id, @assigned_email, @child_id, @caption, @taken_on, @seen)`);
+    INSERT INTO photos (file_key, original_ext, storage, original_name, width, height, uploaded_by, source,
+                        parent_id, assigned_to, child_id, caption, taken_on, seen)
+    VALUES (@file_key, @original_ext, @storage, @original_name, @width, @height, @uploaded_by, @source,
+            @parent_id, @assigned_to, @child_id, @caption, @taken_on, @seen)`);
 
   const saved = [];
   const failed = [];
@@ -29,13 +29,14 @@ async function ingestUploads({ db, storage }, files, fields) {
       const row = insert.run({
         file_key: info.file_key,
         original_ext: info.original_ext,
+        storage: info.storage,
         original_name: name,
         width: info.width,
         height: info.height,
         uploaded_by: fields.uploadedBy,
         source: fields.source,
         parent_id: fields.parentId || null,
-        assigned_email: fields.assignedEmail || null,
+        assigned_to: fields.assignedTo || null,
         child_id: fields.childId || null,
         caption: fields.caption || '',
         taken_on: fields.takenOn || info.taken_on || null,

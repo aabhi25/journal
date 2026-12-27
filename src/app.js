@@ -7,20 +7,23 @@ const cookieSession = require('cookie-session');
 
 const { openDb } = require('./db');
 const { Storage } = require('./storage');
+const { Settings } = require('./settings');
+const { makeAccounts, HOME } = require('./accounts');
 const helpers = require('./helpers');
 const mw = require('./middleware');
 
 /**
  * Build the Express app. Options:
  *   dataDir          where app.db and media/ live
- *   sessionSecret    signs the session cookie
- *   photographerCode invite code required to create a photographer account
+ *   sessionSecret    signs the session cookie (and encrypts stored secrets)
  *   secureCookies    set true when served over HTTPS
  */
-function createApp({ dataDir, sessionSecret, photographerCode, secureCookies = false }) {
+function createApp({ dataDir, sessionSecret, secureCookies = false, loginAttempts = 30 }) {
   const db = openDb(path.join(dataDir, 'app.db'));
-  const storage = new Storage(path.join(dataDir, 'media'));
-  const ctx = { db, storage, photographerCode };
+  const settings = new Settings(db, sessionSecret);
+  const storage = new Storage(path.join(dataDir, 'media'), settings);
+  const accounts = makeAccounts(db);
+  const ctx = { db, storage, settings, accounts, loginAttempts };
 
   const app = express();
   app.set('view engine', 'ejs');
@@ -47,20 +50,22 @@ function createApp({ dataDir, sessionSecret, photographerCode, secureCookies = f
   }));
 
   app.use((req, res, next) => {
-    Object.assign(res.locals, helpers, { path: req.path, query: req.query });
+    Object.assign(res.locals, helpers, { path: req.path, query: req.query, signupOpen: settings.bool('parent_signup') });
     next();
   });
   app.use(mw.loadUser(db));
   app.use(mw.flash);
   app.use(mw.csrfToken);
   app.use(mw.csrfForForms);
+  app.use(mw.forcePasswordChange);
 
   app.get('/', (req, res) => {
-    if (req.user) return res.redirect(req.user.role === 'photographer' ? '/studio' : '/home');
+    if (req.user) return res.redirect(HOME[req.user.role]);
     res.render('landing', { title: 'Little Moments' });
   });
 
   app.use(require('./routes/auth')(ctx));
+  app.use(require('./routes/admin')(ctx));
   app.use(require('./routes/media')(ctx));
   app.use(require('./routes/studio')(ctx));
   app.use(require('./routes/family')(ctx));
@@ -76,7 +81,7 @@ function createApp({ dataDir, sessionSecret, photographerCode, secureCookies = f
     res.status(500).render('error', { title: 'Something went wrong', message: 'Please try again in a moment.' });
   });
 
-  return { app, db, storage };
+  return { app, db, storage, settings, accounts };
 }
 
 module.exports = { createApp };

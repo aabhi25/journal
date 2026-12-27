@@ -19,13 +19,10 @@ function secret(envName, file, generate) {
 }
 
 const sessionSecret = secret('SESSION_SECRET', '.session-secret', () => crypto.randomBytes(32).toString('hex'));
-const inviteCode = secret('PHOTOGRAPHER_INVITE_CODE', '.photographer-invite-code',
-  () => `studio-${crypto.randomBytes(4).toString('hex')}`);
 
-const { app } = createApp({
+const { app, db } = createApp({
   dataDir,
   sessionSecret: sessionSecret.value,
-  photographerCode: inviteCode.value,
   secureCookies: process.env.SECURE_COOKIES === 'true',
 });
 if (process.env.TRUST_PROXY) app.set('trust proxy', Number(process.env.TRUST_PROXY) || 1);
@@ -34,5 +31,8 @@ const port = Number(process.env.PORT) || 3000;
 app.listen(port, () => {
   console.log(`Little Moments is running at http://localhost:${port}`);
   console.log(`Data folder: ${dataDir}`);
-  if (inviteCode.generated) console.log(`Photographer invite code: ${inviteCode.value}  (set PHOTOGRAPHER_INVITE_CODE to change it)`);
+  console.log(`Staff sign-in: http://localhost:${port}/studio/login (photographers), http://localhost:${port}/admin/login (superadmin)`);
+  if (!db.prepare("SELECT 1 FROM users WHERE role = 'admin' AND disabled = 0").get()) {
+    console.log('No superadmin account yet. Create one with:  npm run create-admin -- --email you@example.com');
+  }
 });

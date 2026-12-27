@@ -1,0 +1,52 @@
+<%- include('../partials/head') %>
+<div class="page-head"><h1>Settings</h1></div>
+<div class="settings">
+  <section class="card">
+    <h2>Photo storage</h2>
+    <p class="muted small">New photos currently go to <strong><%= activeDriver === 'r2' ? 'Cloudflare R2' : 'this server’s disk' %></strong>. Photos already uploaded stay where they are and keep working when you switch.</p>
+    <% if (storageError) { %><div class="flash flash-error"><%= storageError %></div><% } %>
+    <form method="post" action="/admin/settings/storage" class="form" data-storage-form>
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <fieldset class="choice">
+        <legend>Store new photos on</legend>
+        <label class="choice-opt"><input type="radio" name="driver" value="local" <%= driver !== 'r2' ? 'checked' : '' %>><span><strong>This server’s disk</strong><small>Simple; back up the data folder yourself.</small></span></label>
+        <label class="choice-opt"><input type="radio" name="driver" value="r2" <%= driver === 'r2' ? 'checked' : '' %>><span><strong>Cloudflare R2</strong><small>Durable cloud storage. The bucket stays private — photos are only served through this app.</small></span></label>
+      </fieldset>
+      <div class="r2-fields" data-r2-fields>
+        <label>Account ID <span class="opt">Cloudflare dashboard → R2 → Account details</span><input name="r2_account_id" value="<%= r2.accountId %>" autocomplete="off" spellcheck="false" placeholder="32-character hex ID"></label>
+        <label>Bucket name <input name="r2_bucket" value="<%= r2.bucket %>" autocomplete="off" spellcheck="false" placeholder="e.g. little-moments-photos"></label>
+        <label>Access Key ID <span class="opt">R2 → Manage API tokens → create a token with Object Read &amp; Write on this bucket</span><input name="r2_access_key_id" value="<%= r2.accessKeyId %>" autocomplete="off" spellcheck="false"></label>
+        <label>Secret Access Key
+          <input type="password" name="r2_secret_access_key" autocomplete="new-password" spellcheck="false" placeholder="<%= r2.hasSecret ? 'Saved — leave blank to keep it' : '' %>">
+        </label>
+        <details>
+          <summary class="small">Advanced</summary>
+          <label class="mt">Custom endpoint <span class="opt">Only for EU-jurisdiction buckets, e.g. https://&lt;account-id&gt;.eu.r2.cloudflarestorage.com</span><input name="r2_endpoint" value="<%= r2.endpoint %>" autocomplete="off" spellcheck="false"></label>
+        </details>
+      </div>
+      <button class="btn">Save storage settings</button>
+      <p class="muted small">Choosing R2 runs a connection test first (writes, reads and deletes a small file). If it fails, nothing changes. The secret key is stored encrypted.</p>
+    </form>
+  </section>
+
+  <section class="card">
+    <h2>Accounts</h2>
+    <form method="post" action="/admin/settings/general" class="form">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <label class="toggle"><input type="checkbox" name="parent_signup" value="1" <%= general.parent_signup ? 'checked' : '' %>> Parents can create their own accounts</label>
+      <p class="muted small">When off, only photographers (or you) can create parent accounts, and the site's "Create account" buttons are hidden.</p>
+      <label>Default country code <span class="opt">Added to 10-digit mobile numbers typed without one (91 = India)</span>
+        <span class="cc-field"><span>+</span><input name="country_code" value="<%= general.country_code %>" inputmode="numeric" maxlength="4"></span>
+      </label>
+      <button class="btn btn-small">Save</button>
+    </form>
+    <hr>
+    <h3>Staff sign-in pages</h3>
+    <p class="muted small">Not linked from the public site — bookmark them.</p>
+    <ul class="small plain-list">
+      <li>Photographers: <code>/studio/login</code></li>
+      <li>Administrators: <code>/admin/login</code></li>
+    </ul>
+  </section>
+</div>
+<%- include('../partials/foot') %>
