@@ -250,6 +250,27 @@
     reveals.forEach((el) => io.observe(el));
   }
 
+  // ----- Pop-up forms (e.g. "Add a photographer") -----
+  $$('[data-open-dialog]').forEach((btn) => btn.addEventListener('click', (e) => {
+    const d = $(btn.dataset.openDialog);
+    if (!d || typeof d.showModal !== 'function') return; // no <dialog> support: follow the link instead
+    e.preventDefault();
+    d.showModal();
+  }));
+  $$('dialog.dialog').forEach((d) => {
+    $$('[data-close-dialog]', d).forEach((b) => b.addEventListener('click', () => d.close()));
+    // A click on the dimmed backdrop (outside the box) closes it.
+    d.addEventListener('mousedown', (e) => {
+      if (e.target !== d) return;
+      const r = d.getBoundingClientRect();
+      if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) d.close();
+    });
+    d.addEventListener('close', () => {
+      if (/[?&]add=1/.test(location.search)) history.replaceState(null, '', location.pathname);
+    });
+    if (d.hasAttribute('data-open-on-load') && typeof d.showModal === 'function') d.showModal();
+  });
+
   // ----- Landing: the memory book turns its own pages -----
   const fb = $('[data-flipbook]');
   if (fb) {

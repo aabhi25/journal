@@ -12,10 +12,15 @@
   </div>
 </div>
 
-<div class="studio">
+<div class="admin-list">
   <section>
-    <h2>Photographers</h2>
-    <% if (!photographers.length) { %><div class="empty"><p>No photographers yet. Create the first account using the form.</p></div><% } %>
+    <div class="section-head">
+      <h2>Photographers</h2>
+      <a class="btn btn-small" href="/admin?add=1" data-open-dialog="#add-photographer">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Add a photographer
+      </a>
+    </div>
+    <% if (!photographers.length) { %><div class="empty"><p>No photographers yet. Use <strong>Add a photographer</strong> to create the first account.</p></div><% } %>
     <div class="client-list">
       <% photographers.forEach(function (p) { %>
         <div class="client user-row <%= p.disabled ? 'is-disabled' : '' %>">
@@ -39,9 +44,14 @@
     </div>
   </section>
 
-  <section class="card">
-    <h2>Add a photographer</h2>
-    <p class="muted small">They sign in at <strong>/studio/login</strong> — that page isn't linked anywhere on the site. A temporary password is created for you to pass on.</p>
+</div>
+
+<dialog class="dialog" id="add-photographer" aria-labelledby="add-photographer-title"<%= (error || query.add) ? ' data-open-on-load' : '' %>>
+  <div class="dialog-head">
+    <h2 id="add-photographer-title">Add a photographer</h2>
+    <button type="button" class="dialog-x" data-close-dialog aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+  </div>
+  <p class="muted small">They sign in at <strong>/studio/login</strong>. That page isn't linked anywhere on the site. A temporary password is created for you to pass on.</p>
     <% if (error) { %><div class="flash flash-error"><%= error %></div><% } %>
     <form method="post" action="/admin/photographers" class="form">
       <input type="hidden" name="_csrf" value="<%= csrfToken %>">
@@ -49,8 +59,10 @@
       <label>Studio name <span class="opt">optional</span><input name="studio_name" value="<%= form.studio_name || '' %>" maxlength="80"></label>
       <label>Mobile number <input type="tel" name="phone" value="<%= form.phone || '' %>" placeholder="e.g. 98765 43210"></label>
       <label>E-mail <span class="opt">mobile, e-mail or both — either can be used to sign in</span><input type="email" name="email" value="<%= form.email || '' %>"></label>
-      <button class="btn">Create photographer account</button>
+      <div class="dialog-actions">
+        <button type="button" class="btn btn-ghost" data-close-dialog>Cancel</button>
+        <button class="btn">Create account</button>
+      </div>
     </form>
-  </section>
-</div>
+</dialog>
 <%- include('../partials/foot') %>
