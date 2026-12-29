@@ -1,12 +1,14 @@
 'use strict';
 
+const crypto = require('crypto');
 const express = require('express');
 const { requireRole, receivePhotos, verifyCsrf } = require('../middleware');
 const { ingestUploads, uploadSummary } = require('../ingest');
-const { str, intOrNull, cleanEmail, cleanPhone, cleanDate, parseIdentifier, tempPassword } = require('../helpers');
+const { str, intOrNull, cleanEmail, cleanPhone, cleanDate, parseIdentifier, tempPassword, formatPhone } = require('../helpers');
 const { LOGIN } = require('../accounts');
 
 const clientUrl = (identifier) => `/studio/clients/${encodeURIComponent(identifier)}`;
+const OTHER = '__other';
 
 module.exports = function studioRoutes(ctx) {
   const { db, storage, settings, accounts } = ctx;
@@ -26,7 +28,6 @@ module.exports = function studioRoutes(ctx) {
       WHERE p.uploaded_by = ?
       GROUP BY p.assigned_to`),
     createdFamilies: db.prepare(`SELECT * FROM users WHERE created_by = ? AND role = 'parent'`),
-    stats: db.prepare(`SELECT COUNT(*) AS photos, SUM(seen = 1) AS viewed FROM photos WHERE uploaded_by = ?`),
     clientPhotos: db.prepare(`
       SELECT p.*, c.name AS child_name FROM photos p LEFT JOIN children c ON c.id = p.child_id
       WHERE p.uploaded_by = ? AND p.assigned_to = ?
@@ -36,13 +37,31 @@ module.exports = function studioRoutes(ctx) {
                                assigned_to = @assigned_to, parent_id = @parent_id, seen = @seen
                              WHERE id = @id`),
     deletePhoto: db.prepare('DELETE FROM photos WHERE id = ?'),
+
+    // Albums: one per upload, each with its own link for the family.
+    albumSelect: `
+      SELECT a.*, COUNT(p.id) AS photo_count, MAX(p.parent_id) AS parent_id, MAX(u.name) AS parent_name,
+             MAX(p.assigned_to) AS family, MIN(p.id) AS cover_id, SUM(p.seen = 1) AS viewed
+      FROM albums a LEFT JOIN photos p ON p.album_id = a.id LEFT JOIN users u ON u.id = p.parent_id`,
+    insertAlbum: db.prepare('INSERT INTO albums (token, photographer_id, assigned_to, title) VALUES (?, ?, ?, ?)'),
+    setAlbum: db.prepare('UPDATE photos SET album_id = ? WHERE id = ? AND uploaded_by = ?'),
+    albumPhotos: db.prepare(`
+      SELECT p.*, c.name AS child_name FROM photos p LEFT JOIN children c ON c.id = p.child_id
+      WHERE p.album_id = ? AND p.uploaded_by = ? ORDER BY p.id`),
+    albumCount: db.prepare('SELECT COUNT(*) AS n FROM albums WHERE photographer_id = ?'),
   };
+  q.albums = db.prepare(`${q.albumSelect} WHERE a.photographer_id = ? GROUP BY a.id ORDER BY a.created_at DESC, a.id DESC`);
+  q.album = db.prepare(`${q.albumSelect} WHERE a.id = ? AND a.photographer_id = ? GROUP BY a.id`);
+  q.familyAlbums = db.prepare(`${q.albumSelect} WHERE a.photographer_id = ? AND a.id IN
+      (SELECT album_id FROM photos WHERE uploaded_by = ? AND assigned_to = ? AND album_id IS NOT NULL)
+      GROUP BY a.id ORDER BY a.created_at DESC, a.id DESC`);
 
   // When a photo moves to another family, the old family must lose every reference to it.
   const detachFromFamily = db.transaction((photoId) => {
     db.prepare('DELETE FROM journal_page_photos WHERE photo_id = ?').run(photoId);
     db.prepare('UPDATE journals SET cover_photo_id = NULL WHERE cover_photo_id = ?').run(photoId);
     db.prepare('UPDATE children SET avatar_photo_id = NULL WHERE avatar_photo_id = ?').run(photoId);
+    db.prepare('UPDATE photos SET album_id = NULL WHERE id = ?').run(photoId);
   });
 
   /**
@@ -51,7 +70,7 @@ module.exports = function studioRoutes(ctx) {
    */
   function resolveClient(raw) {
     const ident = parseIdentifier(raw, cc());
-    if (!ident) return { error: 'Enter the parent’s mobile number or e-mail address.' };
+    if (!ident) return { error: 'Choose a family, or enter the parent’s mobile number.' };
     const user = accounts.find(ident);
     if (user && user.role !== 'parent') return { error: 'That mobile number or e-mail belongs to a staff account, not a parent.' };
     return { assignedTo: user ? accounts.canonical(user) : ident.value, parent: user || null };
@@ -75,6 +94,31 @@ module.exports = function studioRoutes(ctx) {
     return [...map.values()].sort((a, b) => String(b.last_activity).localeCompare(String(a.last_activity)));
   }
 
+  const origin = (req) => `${req.protocol}://${req.get('host')}`;
+  const albumUrl = (req, album) => `${origin(req)}/a/${album.token}`;
+
+  /** A ready-to-send WhatsApp message with the album link, when the family has a mobile number. */
+  function whatsappLink(req, album, family, parent) {
+    const phone = (parent && parent.phone) || (String(family || '').startsWith('+') ? family : null);
+    if (!phone) return null;
+    const first = parent ? parent.name.split(' ')[0] : '';
+    const studio = req.user.studio_name || req.user.name;
+    const text = `Hi${first ? ` ${first}` : ''}! Your photos from ${studio} are ready: ${albumUrl(req, album)}\n`
+      + 'Sign in to Little Moments with your mobile number to see and download them.';
+    return `https://wa.me/${phone.replace(/\D/g, '')}?text=${encodeURIComponent(text)}`;
+  }
+
+  // Every studio page uses the sidebar.
+  router.use('/studio', (req, res, next) => {
+    if (req.user && req.user.role === 'photographer' && !req.user.must_change_password) {
+      res.locals.studioShell = true;
+      res.locals.sidebar = {
+        counts: { families: families(req.user.id).length, albums: q.albumCount.get(req.user.id).n },
+      };
+    }
+    next();
+  });
+
   const showCredentials = (req, res, parent, password, heading) => {
     res.set('Cache-Control', 'no-store');
     res.render('shared/credentials', {
@@ -83,70 +127,36 @@ module.exports = function studioRoutes(ctx) {
       person: parent,
       identifier: parent.phone || parent.email,
       password,
-      loginUrl: `${req.protocol}://${req.get('host')}${LOGIN.parent}`,
+      loginUrl: `${origin(req)}${LOGIN.parent}`,
       back: '/studio',
-      next: { href: `/studio?client=${encodeURIComponent(accounts.canonical(parent))}`, label: `Upload photos for ${parent.name}` },
+      next: { href: `/studio/upload?client=${encodeURIComponent(accounts.canonical(parent))}`, label: `Upload photos for ${parent.name}` },
     });
   };
 
-  // ---------- Dashboard ----------
-  router.get('/studio', photographer, (req, res) => {
+  const renderFamilies = (req, res, status, extra = {}) => {
     const list = families(req.user.id);
-    res.render('studio/dashboard', {
-      title: 'Studio',
+    res.status(status).render('studio/families', {
+      title: 'Families',
       families: list,
-      stats: { ...q.stats.get(req.user.id), families: list.length },
-      prefill: str(req.query.client, 254),
+      albumCount: q.albumCount.get(req.user.id).n,
+      form: {},
+      error: null,
+      openAdd: Boolean(req.query.add),
+      ...extra,
     });
-  });
+  };
 
-  router.get('/studio/lookup', photographer, (req, res) => {
-    const ident = parseIdentifier(req.query.q, cc());
-    if (!ident) return res.json({ status: 'invalid' });
-    const user = accounts.find(ident);
-    if (!user) return res.json({ status: 'new', identifier: ident.value, kind: ident.phone ? 'phone' : 'email' });
-    if (user.role !== 'parent') return res.json({ status: 'not-parent' });
-    res.json({ status: 'parent', name: user.name, children: q.childrenOf.all(user.id).map(({ id, name }) => ({ id, name })) });
-  });
-
-  // ---------- Upload & deliver ----------
-  router.post('/studio/upload', photographer, receivePhotos(storage), verifyCsrf(storage), async (req, res, next) => {
-    try {
-      const back = (type, message) => {
-        storage.discardTemp(req.files);
-        req.flash(type, message);
-        res.redirect(`/studio?client=${encodeURIComponent(str(req.body.client, 254))}`);
-      };
-      if (req.uploadError) return back('error', req.uploadError);
-      const client = resolveClient(req.body.client);
-      if (client.error) return back('error', client.error);
-      if (!req.files || !req.files.length) return back('error', 'Please choose at least one photo.');
-
-      let childId = intOrNull(req.body.child_id);
-      if (childId && !(client.parent && q.childOf.get(childId, client.parent.id))) childId = null;
-
-      const result = await ingestUploads(ctx, req.files, {
-        uploadedBy: req.user.id,
-        source: 'photographer',
-        parentId: client.parent && client.parent.id,
-        assignedTo: client.assignedTo,
-        childId,
-        caption: str(req.body.caption, 500),
-        takenOn: cleanDate(req.body.taken_on),
-      });
-      const summary = uploadSummary(result);
-      if (result.saved.length && !client.parent) {
-        summary.message += ` There’s no account for ${client.assignedTo} yet — the photos will appear when they sign up, or you can create their account now.`;
-      }
-      req.flash(summary.type, summary.message);
-      res.redirect(clientUrl(client.assignedTo));
-    } catch (err) { next(err); }
-  });
-
-  // ---------- Create a family account ----------
-  router.get('/studio/families/new', photographer, (req, res) => {
+  // ---------- Families ----------
+  router.get('/studio', photographer, (req, res) => {
+    // Old links to the upload form ("/studio?client=…") go to the upload page.
+    if (req.query.client) return res.redirect(`/studio/upload?client=${encodeURIComponent(str(req.query.client, 254))}`);
     const prefill = parseIdentifier(req.query.for, cc()) || {};
-    res.render('studio/family-new', { title: 'Add a family', form: { phone: prefill.phone || '', email: prefill.email || '' }, error: null });
+    renderFamilies(req, res, 200, { form: { phone: prefill.phone ? formatPhone(prefill.phone) : '', email: prefill.email || '' }, openAdd: Boolean(req.query.add || req.query.for) });
+  });
+
+  router.get('/studio/families/new', photographer, (req, res) => {
+    const forId = str(req.query.for, 254);
+    res.redirect(forId ? `/studio?for=${encodeURIComponent(forId)}` : '/studio?add=1');
   });
 
   router.post('/studio/families', photographer, (req, res) => {
@@ -156,14 +166,14 @@ module.exports = function studioRoutes(ctx) {
       email: str(req.body.email, 254),
       children: str(req.body.children, 300),
     };
-    const fail = (error) => res.status(400).render('studio/family-new', { title: 'Add a family', form, error });
+    const fail = (error) => renderFamilies(req, res, 400, { form, error, openAdd: true });
     const phone = cleanPhone(form.phone, cc());
     const email = form.email ? cleanEmail(form.email) : null;
     if (!form.name) return fail('Please enter the parent’s name.');
-    if (!phone) return fail('Please enter a valid mobile number — the parent signs in with it.');
+    if (!phone) return fail('Please enter a valid mobile number. The parent signs in with it.');
     if (form.email && !email) return fail('That e-mail address doesn’t look right.');
     const conflict = accounts.conflict({ email, phone });
-    if (conflict) return fail(`${conflict} You can deliver photos to them directly.`);
+    if (conflict) return fail(`${conflict} You can upload photos for them directly: choose “Someone not listed” on the Upload page.`);
 
     const password = tempPassword();
     const parent = db.transaction(() => {
@@ -190,6 +200,96 @@ module.exports = function studioRoutes(ctx) {
     showCredentials(req, res, parent, password, 'New temporary password');
   });
 
+  router.get('/studio/lookup', photographer, (req, res) => {
+    const ident = parseIdentifier(req.query.q, cc());
+    if (!ident) return res.json({ status: 'invalid' });
+    const user = accounts.find(ident);
+    if (!user) return res.json({ status: 'new', identifier: ident.value, kind: ident.phone ? 'phone' : 'email' });
+    if (user.role !== 'parent') return res.json({ status: 'not-parent' });
+    res.json({ status: 'parent', name: user.name, children: q.childrenOf.all(user.id).map(({ id, name }) => ({ id, name })) });
+  });
+
+  // ---------- Upload ----------
+  router.get('/studio/upload', photographer, (req, res) => {
+    const list = families(req.user.id);
+    const wanted = str(req.query.client, 254);
+    const ident = wanted ? parseIdentifier(wanted, cc()) : null;
+    const known = ident && list.find((f) => f.identifier === ident.value || f.identifier === wanted);
+    res.render('studio/upload', {
+      title: 'Upload photos',
+      families: list,
+      selected: known ? known.identifier : (wanted ? OTHER : ''),
+      other: known ? '' : wanted,
+      OTHER,
+    });
+  });
+
+  router.post('/studio/upload', photographer, receivePhotos(storage), verifyCsrf(storage), async (req, res, next) => {
+    try {
+      const raw = req.body.client === OTHER ? str(req.body.client_other, 254) : str(req.body.client, 254);
+      const back = (type, message) => {
+        storage.discardTemp(req.files);
+        req.flash(type, message);
+        res.redirect(`/studio/upload${raw ? `?client=${encodeURIComponent(raw)}` : ''}`);
+      };
+      if (req.uploadError) return back('error', req.uploadError);
+      const client = resolveClient(raw);
+      if (client.error) return back('error', client.error);
+      if (!req.files || !req.files.length) return back('error', 'Please choose at least one photo.');
+
+      let childId = intOrNull(req.body.child_id);
+      if (childId && !(client.parent && q.childOf.get(childId, client.parent.id))) childId = null;
+      const caption = str(req.body.caption, 500);
+
+      const result = await ingestUploads(ctx, req.files, {
+        uploadedBy: req.user.id,
+        source: 'photographer',
+        parentId: client.parent && client.parent.id,
+        assignedTo: client.assignedTo,
+        childId,
+        caption,
+        takenOn: cleanDate(req.body.taken_on),
+      });
+      const summary = uploadSummary(result);
+      if (!result.saved.length) {
+        req.flash(summary.type, summary.message);
+        return res.redirect(`/studio/upload?client=${encodeURIComponent(raw)}`);
+      }
+
+      const title = caption || `Photos from ${req.user.studio_name || req.user.name}`;
+      const albumId = db.transaction(() => {
+        const { lastInsertRowid } = q.insertAlbum.run(crypto.randomBytes(12).toString('base64url'), req.user.id, client.assignedTo, title.slice(0, 120));
+        result.saved.forEach((id) => q.setAlbum.run(lastInsertRowid, id, req.user.id));
+        return Number(lastInsertRowid);
+      })();
+      req.flash(summary.type, `${summary.message} Your album is ready to share.`);
+      res.redirect(`/studio/albums/${albumId}`);
+    } catch (err) { next(err); }
+  });
+
+  // ---------- Albums ----------
+  router.get('/studio/albums', photographer, (req, res) => {
+    const albums = q.albums.all(req.user.id).map((a) => ({ ...a, url: albumUrl(req, a) }));
+    res.render('studio/albums', { title: 'Albums', albums });
+  });
+
+  router.get('/studio/albums/:id', photographer, (req, res, next) => {
+    const album = q.album.get(Number(req.params.id) || 0, req.user.id);
+    if (!album) return next();
+    const parent = album.parent_id ? accounts.get(album.parent_id) : null;
+    const family = album.family || album.assigned_to;
+    res.render('studio/album', {
+      title: album.title,
+      album,
+      url: albumUrl(req, album),
+      family,
+      parent,
+      createdByMe: Boolean(parent && parent.created_by === req.user.id),
+      whatsapp: whatsappLink(req, album, family, parent),
+      photos: q.albumPhotos.all(album.id, req.user.id),
+    });
+  });
+
   // ---------- One family ----------
   router.get('/studio/clients/:identifier', photographer, (req, res, next) => {
     const ident = parseIdentifier(req.params.identifier, cc());
@@ -205,6 +305,7 @@ module.exports = function studioRoutes(ctx) {
       parent,
       createdByMe: Boolean(parent && parent.created_by === req.user.id),
       children: parent ? q.childrenOf.all(parent.id) : [],
+      albums: q.familyAlbums.all(req.user.id, req.user.id, identifier).map((a) => ({ ...a, url: albumUrl(req, a) })),
       photos,
     });
   });

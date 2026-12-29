@@ -12,8 +12,8 @@
   <script src="/static/js/app.js?v=<%= assetVersion %>" defer></script>
   <% if (liveReload) { %><script src="/static/js/live.js?v=<%= assetVersion %>" defer></script><% } %>
 </head>
-<body class="<%= locals.bodyClass || '' %><%= locals.adminShell ? ' has-sidebar' : '' %>">
-<% if (locals.adminShell) { const cur = locals.path || ''; %>
+<body class="<%= locals.bodyClass || '' %><%= (locals.adminShell || locals.studioShell) ? ' has-sidebar' : '' %>">
+<% if (locals.adminShell || locals.studioShell) { const cur = locals.path || ''; const studio = Boolean(locals.studioShell); const home = studio ? '/studio' : '/admin'; %>
 <%
   const icon = {
     camera: '<path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3.5"/>',
@@ -27,9 +27,15 @@
     clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
     inbox: '<path d="M4 13.5 6.2 6.3A2 2 0 0 1 8.1 5h7.8a2 2 0 0 1 1.9 1.3L20 13.5V18a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 18z"/><path d="M4 13.5h4.5l1.5 2h4l1.5-2H20"/>',
     close: '<path d="M18 6 6 18M6 6l12 12"/>',
+    upload: '<path d="M12 15V4m0 0L7.5 8.5M12 4l4.5 4.5"/><path d="M4 14v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/>',
+    album: '<rect x="3" y="5" width="14" height="14" rx="2"/><path d="M7 3h12a2 2 0 0 1 2 2v12"/><path d="m3 15 4-4 5 5"/><circle cx="12.5" cy="9.5" r="1.5"/>',
   };
   const svg = (name) => '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">' + icon[name] + '</svg>';
-  const items = [
+  const items = studio ? [
+    { href: '/studio', label: 'Families', icon: 'users', count: sidebar.counts.families, active: cur === '/studio' || cur.startsWith('/studio/clients') || cur.startsWith('/studio/families') },
+    { href: '/studio/upload', label: 'Upload photos', icon: 'upload', active: cur === '/studio/upload' },
+    { href: '/studio/albums', label: 'Albums', icon: 'album', count: sidebar.counts.albums, active: cur.startsWith('/studio/albums') },
+  ] : [
     { href: '/admin', label: 'Photographers', icon: 'camera', count: sidebar.counts.photographers, active: cur === '/admin' || cur.startsWith('/admin/photographers') },
     { href: '/admin/parents', label: 'Parents', icon: 'users', count: sidebar.counts.parents, active: cur.startsWith('/admin/parents') },
     { href: '/admin/waitlist', label: 'Waitlist', icon: 'clock', count: sidebar.counts.waitlist, active: cur.startsWith('/admin/waitlist') },
@@ -38,29 +44,30 @@
 %>
 <div class="mobile-bar">
   <button type="button" class="icon-btn nav-toggle" data-nav-toggle aria-controls="sidebar" aria-expanded="false" aria-label="Open menu"><%- svg('menu') %></button>
-  <a class="brand" href="/admin">
+  <a class="brand" href="<%= home %>">
     <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#1d1d1f"/><path d="M7.5 11.2c3-1.3 5.9-1.1 8.5.9 2.6-2 5.5-2.2 8.5-.9v10.6c-3-1.3-5.9-1.1-8.5.9-2.6-2-5.5-2.2-8.5-.9z" fill="none" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/><path d="M16 12.1v10.6" stroke="#fff" stroke-width="1.6"/></svg>
     <span>Little Moments</span>
   </a>
 </div>
 <div class="sidebar-scrim" data-nav-close></div>
-<aside class="sidebar" id="sidebar" aria-label="Administration">
+<aside class="sidebar" id="sidebar" aria-label="<%= studio ? 'Studio' : 'Administration' %>">
   <div class="sidebar-top">
-    <a class="brand" href="/admin">
+    <a class="brand" href="<%= home %>">
       <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#1d1d1f"/><path d="M7.5 11.2c3-1.3 5.9-1.1 8.5.9 2.6-2 5.5-2.2 8.5-.9v10.6c-3-1.3-5.9-1.1-8.5.9-2.6-2-5.5-2.2-8.5-.9z" fill="none" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/><path d="M16 12.1v10.6" stroke="#fff" stroke-width="1.6"/></svg>
       <span>Little Moments</span>
     </a>
     <button type="button" class="icon-btn nav-close" data-nav-close aria-label="Close menu"><%- svg('close') %></button>
   </div>
-  <p class="sidebar-role">Superadmin</p>
+  <p class="sidebar-role"><%= studio ? 'Photographer' : 'Superadmin' %></p>
 
   <nav class="side-nav" aria-label="Main">
-    <p class="side-label">People</p>
+    <p class="side-label"><%= studio ? (user.studio_name || 'Your studio') : 'People' %></p>
     <% items.forEach((it) => { %>
       <a href="<%= it.href %>" class="side-link<%= it.active ? ' active' : '' %>"<%= it.active ? ' aria-current=page' : '' %>>
-        <%- svg(it.icon) %><span><%= it.label %></span><span class="side-count"><%= it.count %></span>
+        <%- svg(it.icon) %><span><%= it.label %></span><% if (it.count !== undefined) { %><span class="side-count"><%= it.count %></span><% } %>
       </a>
     <% }) %>
+    <% if (!studio) { %>
     <p class="side-label">System</p>
     <a href="/admin/settings" class="side-link<%= cur.startsWith('/admin/settings') ? ' active' : '' %>"<%= cur.startsWith('/admin/settings') ? ' aria-current=page' : '' %>>
       <%- svg('settings') %><span>Settings</span>
@@ -69,6 +76,7 @@
       <%- svg(sidebar.storage === 'Cloudflare R2' ? 'cloud' : 'disk') %>
       <span>Photos on <strong><%= sidebar.storage %></strong></span>
     </a>
+    <% } %>
   </nav>
 
   <div class="side-account">

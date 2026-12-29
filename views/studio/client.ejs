@@ -1,17 +1,17 @@
 <%- include('../partials/head') %>
-<p class="crumbs"><a href="/studio">← Studio</a></p>
+<p class="crumbs"><a href="/studio">← Families</a></p>
 <div class="page-head">
   <div>
-    <h1><%= parent ? parent.name : identifier %></h1>
+    <h1><%= parent ? parent.name : formatPhone(identifier) %></h1>
     <p class="muted">
-      <%= identifier %><% if (parent && parent.email && parent.email !== identifier) { %> · <%= parent.email %><% } %> ·
+      <%= formatPhone(identifier) %><% if (parent && parent.email && parent.email !== identifier) { %> · <%= parent.email %><% } %> ·
       <% if (parent) { %><%= parent.must_change_password ? 'Hasn’t signed in yet' : 'Has signed in' %><% if (children.length) { %> · <%= children.map(c => c.name).join(', ') %><% } %>
       <% } else { %><span class="pill pill-warn">No account yet</span> Photos will appear when they sign up with this <%= identifier.includes('@') ? 'e-mail' : 'number' %>.<% } %>
     </p>
   </div>
   <div class="actions">
-    <a class="btn" href="/studio?client=<%= encodeURIComponent(identifier) %>">Upload photos</a>
-    <% if (!parent) { %><a class="btn btn-ghost" href="/studio/families/new?for=<%= encodeURIComponent(identifier) %>">Create their account</a><% } %>
+    <a class="btn" href="/studio/upload?client=<%= encodeURIComponent(identifier) %>">Upload photos</a>
+    <% if (!parent) { %><a class="btn btn-ghost" href="/studio?for=<%= encodeURIComponent(identifier) %>">Create their account</a><% } %>
     <% if (createdByMe && parent.must_change_password) { %>
       <form method="post" action="/studio/families/<%= parent.id %>/reset-password" data-confirm="Create a new temporary password for <%= parent.name %>? The old one will stop working.">
         <input type="hidden" name="_csrf" value="<%= csrfToken %>"><button class="btn btn-ghost">New temporary password</button>
@@ -19,7 +19,24 @@
     <% } %>
   </div>
 </div>
-<% if (!photos.length) { %><div class="empty"><p>No photos delivered yet.</p><a class="btn" href="/studio?client=<%= encodeURIComponent(identifier) %>">Upload photos for <%= parent ? parent.name : identifier %></a></div><% } %>
+<% if (albums.length) { %>
+  <h2 class="section-title">Albums</h2>
+  <div class="album-list album-list-compact">
+    <% albums.forEach(function (a) { %>
+      <article class="album-row">
+        <a class="album-cover" href="/studio/albums/<%= a.id %>"><% if (a.cover_id) { %><img src="/media/<%= a.cover_id %>/thumb" alt="" loading="lazy"><% } %></a>
+        <div class="album-info">
+          <a class="album-title" href="/studio/albums/<%= a.id %>"><%= a.title %></a>
+          <span class="muted small"><%= a.photo_count %> photo<%= a.photo_count === 1 ? '' : 's' %> · <%= formatDate(a.created_at, 'short') %></span>
+        </div>
+        <% if (a.opened_at) { %><span class="pill pill-ok">Opened</span><% } else { %><span class="pill">Not opened yet</span><% } %>
+        <input type="hidden" id="album-link-<%= a.id %>" value="<%= a.url %>">
+        <button type="button" class="btn btn-ghost btn-small" data-copy="#album-link-<%= a.id %>">Copy link</button>
+      </article>
+    <% }) %>
+  </div>
+<% } %>
+<% if (!photos.length) { %><div class="empty"><p>No photos yet.</p><a class="btn" href="/studio/upload?client=<%= encodeURIComponent(identifier) %>">Upload photos for <%= parent ? parent.name : formatPhone(identifier) %></a></div><% } else { %><h2 class="section-title">All photos</h2><% } %>
 
 <div class="studio-photos">
   <% photos.forEach(function (p) { %>

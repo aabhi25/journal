@@ -1,0 +1,84 @@
+<%- include('../partials/head') %>
+<%
+  const check = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.2 4.2L19 7"/></svg>';
+  const step1 = families.length ? 'done' : 'current';
+  const step2 = albumCount ? 'done' : (families.length ? 'current' : '');
+  const step3 = albumCount ? 'done' : '';
+%>
+<div class="page-head">
+  <div>
+    <h1>Families</h1>
+    <p class="muted">Add a family, upload their photos, then share the album link with them.</p>
+  </div>
+</div>
+
+<ol class="steps" aria-label="How it works">
+  <li class="step <%= step1 %>">
+    <a href="/studio?add=1" data-open-dialog="#add-family">
+      <span class="step-num"><%- step1 === 'done' ? check : '1' %></span>
+      <span class="step-text"><strong>Add a family</strong><small>Their name and mobile number</small></span>
+    </a>
+  </li>
+  <li class="step <%= step2 %>">
+    <a href="/studio/upload">
+      <span class="step-num"><%- step2 === 'done' ? check : '2' %></span>
+      <span class="step-text"><strong>Upload photos</strong><small>Choose the family, add the session</small></span>
+    </a>
+  </li>
+  <li class="step <%= step3 %>">
+    <a href="/studio/albums">
+      <span class="step-num"><%- step3 === 'done' ? check : '3' %></span>
+      <span class="step-text"><strong>Share the link</strong><small>They sign in to view and download</small></span>
+    </a>
+  </li>
+</ol>
+
+<section class="admin-list">
+  <div class="section-head">
+    <h2>Your families</h2>
+    <a class="btn btn-small" href="/studio?add=1" data-open-dialog="#add-family">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Add a family
+    </a>
+  </div>
+  <% if (!families.length) { %>
+    <div class="empty">
+      <p>No families yet. Add the first one with their name and mobile number. They’ll get their own account to receive your photos.</p>
+      <a class="btn" href="/studio?add=1" data-open-dialog="#add-family">Add a family</a>
+    </div>
+  <% } %>
+  <div class="client-list">
+    <% families.forEach(function (f) { %>
+      <a class="client" href="/studio/clients/<%= encodeURIComponent(f.identifier) %>">
+        <% if (f.latest_photo_id) { %><img src="/media/<%= f.latest_photo_id %>/thumb" alt="" loading="lazy"><% } else { %><span class="client-placeholder"><%= (f.parent_name || '?').charAt(0).toUpperCase() %></span><% } %>
+        <span class="client-info">
+          <strong><%= f.parent_name || formatPhone(f.identifier) %></strong>
+          <% if (f.parent_name) { %><span class="muted small"><%= formatPhone(f.identifier) %></span><% } %>
+          <span class="muted small"><%= f.photo_count ? `${f.photo_count} photo${f.photo_count === 1 ? '' : 's'} · last ${formatDate(f.last_activity, 'short')}` : 'No photos yet' %></span>
+        </span>
+        <% if (!f.parent_id) { %><span class="pill pill-warn" title="No account with this number or e-mail yet">No account yet</span>
+        <% } else if (f.awaitingFirstLogin) { %><span class="pill" title="They haven't signed in with their temporary password yet">Not signed in yet</span><% } %>
+      </a>
+    <% }) %>
+  </div>
+</section>
+
+<dialog class="dialog" id="add-family" aria-labelledby="add-family-title"<%= (error || openAdd) ? ' data-open-on-load' : '' %>>
+  <div class="dialog-head">
+    <h2 id="add-family-title">Add a family</h2>
+    <button type="button" class="dialog-x" data-close-dialog aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+  </div>
+  <p class="muted small">Creates their account with a temporary password for you to send. They sign in with their mobile number and choose their own password.</p>
+  <% if (error) { %><div class="flash flash-error"><%= error %></div><% } %>
+  <form method="post" action="/studio/families" class="form">
+    <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+    <label>Parent’s name <input name="name" value="<%= form.name || '' %>" maxlength="80" required></label>
+    <label>Mobile number <input type="tel" name="phone" value="<%= form.phone || '' %>" placeholder="e.g. 98765 43210" required></label>
+    <label>E-mail <span class="opt">optional</span><input type="email" name="email" value="<%= form.email || '' %>"></label>
+    <label>Children’s names <span class="opt">optional, separated by commas, so you can tag photos</span><input name="children" value="<%= form.children || '' %>" placeholder="e.g. Maya, Leo"></label>
+    <div class="dialog-actions">
+      <button type="button" class="btn btn-ghost" data-close-dialog>Cancel</button>
+      <button class="btn">Create account</button>
+    </div>
+  </form>
+</dialog>
+<%- include('../partials/foot') %>

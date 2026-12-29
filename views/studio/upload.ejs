@@ -1,0 +1,55 @@
+<%- include('../partials/head') %>
+<div class="page-head">
+  <div>
+    <h1>Upload photos</h1>
+    <p class="muted">Every upload becomes an album with its own link to share with the family.</p>
+  </div>
+</div>
+
+<% if (!families.length) { %>
+  <div class="notice">
+    <p><strong>Add a family first.</strong> Create their account with their name and mobile number, then upload their photos here.</p>
+    <a class="btn btn-small" href="/studio?add=1">Add a family</a>
+  </div>
+<% } %>
+
+<form method="post" action="/studio/upload" enctype="multipart/form-data" class="form upload-flow" data-upload-form>
+  <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+
+  <section class="card flow-card">
+    <div class="flow-head"><span class="step-num">1</span><h2>Who are these photos for?</h2></div>
+    <label>Family
+      <select name="client" required data-client data-other-value="<%= OTHER %>">
+        <option value="" <%= selected ? '' : 'selected' %> disabled>Choose a family</option>
+        <% families.forEach(function (f) { %>
+          <option value="<%= f.identifier %>" <%= selected === f.identifier ? 'selected' : '' %>><%= f.parent_name ? `${f.parent_name} · ${formatPhone(f.identifier)}` : formatPhone(f.identifier) %></option>
+        <% }) %>
+        <option value="<%= OTHER %>" <%= selected === OTHER ? 'selected' : '' %>>Someone not listed: enter their mobile number</option>
+      </select>
+    </label>
+    <label data-other-field <%= selected === OTHER ? '' : 'hidden' %>>Their mobile number
+      <input name="client_other" value="<%= other %>" placeholder="e.g. 98765 43210" autocomplete="off" <%= selected === OTHER ? 'required' : '' %>>
+    </label>
+    <p class="lookup muted small" data-lookup aria-live="polite"></p>
+    <div class="row-2">
+      <label>Child <span class="opt">optional</span>
+        <select name="child_id" data-child-select disabled>
+          <option value="">Not tagged</option>
+        </select>
+      </label>
+      <label>Date taken <span class="opt">optional</span><input type="date" name="taken_on"></label>
+    </div>
+  </section>
+
+  <section class="card flow-card">
+    <div class="flow-head"><span class="step-num">2</span><h2>Add the photos</h2></div>
+    <label>Album name <span class="opt">optional, shown to the family</span><input name="caption" maxlength="120" placeholder="e.g. Spring mini-session in the park"></label>
+    <%- include('../partials/upload-field') %>
+  </section>
+
+  <div class="flow-submit">
+    <p class="muted small"><span class="step-num step-num-sm">3</span> Next you’ll get a link to send them. They sign in to view and download.</p>
+    <button class="btn" data-submit>Upload and create link</button>
+  </div>
+</form>
+<%- include('../partials/foot') %>

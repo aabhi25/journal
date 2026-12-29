@@ -109,14 +109,18 @@
     if (btn) { btn.disabled = true; btn.textContent = 'Uploading…'; }
   }));
 
-  // Photographer: look up the parent by mobile number / e-mail and offer their children.
+  // Photographer: choose the family (or type a number for someone not listed) and offer their children.
   const clientInput = $('[data-client]');
   if (clientInput) {
     const status = $('[data-lookup]');
     const select = $('[data-child-select]');
+    const otherField = $('[data-other-field]');
+    const otherInput = otherField && $('input', otherField);
+    const OTHER = clientInput.dataset.otherValue;
     const initial = status.textContent;
     let last = null;
     let timer;
+    const current = () => (OTHER && clientInput.value === OTHER ? (otherInput ? otherInput.value : '') : clientInput.value).trim();
     const setStatus = (cls, text, link) => {
       status.className = `lookup small ${cls}`;
       status.textContent = text;
@@ -127,8 +131,14 @@
         status.append(' ', a);
       }
     };
+    const syncOther = () => {
+      if (!otherField) return;
+      const on = clientInput.value === OTHER;
+      otherField.hidden = !on;
+      otherInput.required = on;
+    };
     const lookup = async () => {
-      const value = clientInput.value.trim();
+      const value = current();
       if (value === last) return;
       last = value;
       select.replaceChildren(new Option('Not tagged', ''));
@@ -137,24 +147,30 @@
       try {
         const res = await fetch(`/studio/lookup?q=${encodeURIComponent(value)}`, { headers: { Accept: 'application/json' } });
         const data = await res.json();
-        if (clientInput.value.trim() !== value) return;
+        if (current() !== value) return;
         if (data.status === 'parent') {
           data.children.forEach((c) => select.add(new Option(c.name, c.id)));
           select.disabled = data.children.length === 0;
-          setStatus('ok', `✓ ${data.name}${data.children.length ? '' : ' (no children added yet)'}`);
+          setStatus('ok', data.children.length ? `✓ ${data.name}` : `✓ ${data.name} (no children added yet)`);
         } else if (data.status === 'new') {
-          setStatus('muted', `No account for ${data.identifier} yet — photos will wait for them.`,
-            { href: `/studio/families/new?for=${encodeURIComponent(data.identifier)}`, label: 'Create their account' });
+          setStatus('muted', `No account for ${data.identifier} yet. The album will wait for them.`,
+            { href: `/studio?for=${encodeURIComponent(data.identifier)}`, label: 'Create their account' });
         } else if (data.status === 'not-parent') {
           setStatus('warn', 'This belongs to a staff account, not a parent.');
         } else {
-          setStatus('muted', 'Keep typing a mobile number or e-mail…');
+          setStatus('muted', 'Keep typing a mobile number…');
         }
       } catch { setStatus('muted', initial); }
     };
+    clientInput.addEventListener('change', () => {
+      syncOther();
+      if (clientInput.value === OTHER && otherInput) otherInput.focus();
+      lookup();
+    });
     clientInput.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(lookup, 450); });
-    clientInput.addEventListener('change', lookup);
-    if (clientInput.value) lookup();
+    if (otherInput) otherInput.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(lookup, 450); });
+    syncOther();
+    if (current()) lookup();
   }
 
   // Copy-to-clipboard buttons (e.g. sign-in details for a new account).

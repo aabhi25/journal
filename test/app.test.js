@@ -249,7 +249,7 @@ test('photographer creates a family by mobile number; parent signs in with a tem
 
   await studio.get('/studio');
   const up = await studio.upload('/studio/upload', { client: `+91 ${mobile}`, child_id: String(lookup.children[0].id) }, [photo('a.jpg'), photo('b.jpg')]);
-  assert.equal(up.location, `/studio/clients/${encodeURIComponent(`+91${mobile}`)}`);
+  assert.match(up.location, /^\/studio\/albums\/\d+$/, 'each upload becomes an album to share');
 
   // Photographer can issue a fresh temporary password while the parent hasn't signed in.
   const parentRow = ctx.accounts.find({ phone: `+91${mobile}` });
@@ -271,6 +271,54 @@ test('photographer creates a family by mobile number; parent signs in with a tem
   const blocked = await studio.post(`/studio/families/${parentRow.id}/reset-password`, {});
   assert.equal(blocked.status, 302);
   assert.equal((await parent.login('/login', mobile, 'my-own-pass1')).status, 302);
+});
+
+test('albums: each upload gets a private link the family signs in to open and download', async () => {
+  const studio = await staff('photographer');
+  const mobile = uniquePhone();
+  await studio.get('/studio');
+  const created = await studio.post('/studio/families', { name: 'Ira', phone: mobile });
+  const temp = credsFrom(created.text);
+
+  await studio.get('/studio/upload');
+  const up = await studio.upload('/studio/upload', { client: `+91${mobile}`, caption: 'Beach day' }, [photo('one.jpg'), photo('two.jpg')]);
+  const albumPage = await studio.get(up.location);
+  assert.equal(albumPage.status, 200);
+  assert.match(albumPage.text, /Beach day/);
+  assert.match(albumPage.text, /wa\.me\/91/, 'WhatsApp button for a mobile number');
+  const link = albumPage.text.match(/id="album-link" value="[^"]*(\/a\/[\w-]+)"/)[1];
+  assert.match((await studio.get('/studio/albums')).text, /Beach day[\s\S]*Not opened yet/);
+  assert.equal((await studio.get(link)).location, up.location, 'the photographer is sent to their own view');
+
+  // Signed out: sign in first, then straight back to the album.
+  const family = new Client();
+  assert.equal((await family.get(link)).location, `/login?next=${encodeURIComponent(link)}`);
+  await family.get(`/login?next=${encodeURIComponent(link)}`);
+  await family.post('/login', { identifier: mobile, password: temp, next: link });
+  await family.choosePassword();
+  const res = await family.post('/login', { identifier: mobile, password: 'my-own-pass1', next: link });
+  assert.equal(res.location, link);
+  const view = await family.get(link);
+  assert.equal(view.status, 200);
+  assert.match(view.text, /Beach day/);
+  assert.match(view.text, /Download all/);
+  assert.equal((view.text.match(/class="family-photo"/g) || []).length, 2);
+  assert.match((await studio.get('/studio/albums')).text, /Beach day[\s\S]*Opened/);
+
+  // Download all: a zip with both photos.
+  const zip = await fetch(`${base}${link}/download`, { headers: { cookie: family.cookieHeader() } });
+  assert.equal(zip.status, 200);
+  assert.match(zip.headers.get('content-type'), /zip/);
+  const bytes = Buffer.from(await zip.arrayBuffer());
+  assert.equal(bytes.readUInt32LE(0), 0x04034b50, 'starts like a zip file');
+  const end = bytes.lastIndexOf(Buffer.from([0x50, 0x4b, 0x05, 0x06]));
+  assert.equal(bytes.readUInt16LE(end + 10), 2, 'two photos inside');
+
+  // Another family can't open it, even signed in.
+  const stranger = new Client();
+  await stranger.registerParent({ name: 'Other', phone: uniquePhone() });
+  assert.equal((await stranger.get(link)).status, 404);
+  assert.equal((await new Client().get('/a/not-a-real-token-123')).location, '/login?next=%2Fa%2Fnot-a-real-token-123');
 });
 
 test('parents sign up with a mobile number and receive photos waiting for it; sign-up can be turned off', async () => {

@@ -177,6 +177,24 @@ const MIGRATIONS = [
   (db) => {
     db.exec(`ALTER TABLE journals ADD COLUMN pattern TEXT NOT NULL DEFAULT 'plain';`);
   },
+  // 7: albums. Each upload by a photographer becomes an album with its own link
+  //    to share; the family signs in to open it and download the photos.
+  (db) => {
+    db.exec(`
+      CREATE TABLE albums (
+        id              INTEGER PRIMARY KEY,
+        token           TEXT    NOT NULL UNIQUE,
+        photographer_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        assigned_to     TEXT    NOT NULL COLLATE NOCASE,
+        title           TEXT    NOT NULL DEFAULT '',
+        opened_at       TEXT,
+        created_at      TEXT    NOT NULL DEFAULT (datetime('now'))
+      );
+      CREATE INDEX albums_photographer ON albums (photographer_id, created_at);
+      ALTER TABLE photos ADD COLUMN album_id INTEGER REFERENCES albums(id) ON DELETE SET NULL;
+      CREATE INDEX idx_photos_album ON photos (album_id);
+    `);
+  },
 ];
 
 function migrate(db) {
