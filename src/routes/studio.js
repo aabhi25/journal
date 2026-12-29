@@ -2,8 +2,8 @@
 
 const crypto = require('crypto');
 const express = require('express');
-const { requireRole, receivePhotos, verifyCsrf } = require('../middleware');
-const { ingestUploads, uploadSummary } = require('../ingest');
+const { requireRole, receivePhotos, receiveOnePhoto, verifyCsrf, MAX_FILE_MB } = require('../middleware');
+const { ingestUploads, uploadSummary, fileName } = require('../ingest');
 const { str, intOrNull, cleanEmail, cleanPhone, cleanDate, parseIdentifier, tempPassword, formatPhone } = require('../helpers');
 const { LOGIN } = require('../accounts');
 
@@ -44,13 +44,22 @@ module.exports = function studioRoutes(ctx) {
              MAX(p.assigned_to) AS family, MIN(p.id) AS cover_id, SUM(p.seen = 1) AS viewed
       FROM albums a LEFT JOIN photos p ON p.album_id = a.id LEFT JOIN users u ON u.id = p.parent_id`,
     insertAlbum: db.prepare('INSERT INTO albums (token, photographer_id, assigned_to, title) VALUES (?, ?, ?, ?)'),
+    startAlbum: db.prepare(`INSERT INTO albums (token, photographer_id, assigned_to, title, caption, child_id, taken_on)
+                            VALUES (@token, @photographer_id, @assigned_to, @title, @caption, @child_id, @taken_on)`),
+    ownAlbum: db.prepare('SELECT * FROM albums WHERE id = ? AND photographer_id = ?'),
+    photoByKey: db.prepare('SELECT id FROM photos WHERE album_id = ? AND upload_key = ?'),
+    // An album whose upload was abandoned before a single photo arrived.
+    dropEmptyAlbums: db.prepare(`DELETE FROM albums WHERE photographer_id = ? AND created_at < datetime('now', '-1 day')
+                                 AND NOT EXISTS (SELECT 1 FROM photos p WHERE p.album_id = albums.id)`),
+    dropAlbumIfEmpty: db.prepare(`DELETE FROM albums WHERE id = ? AND photographer_id = ?
+                                  AND NOT EXISTS (SELECT 1 FROM photos p WHERE p.album_id = albums.id)`),
     setAlbum: db.prepare('UPDATE photos SET album_id = ? WHERE id = ? AND uploaded_by = ?'),
     albumPhotos: db.prepare(`
       SELECT p.*, c.name AS child_name FROM photos p LEFT JOIN children c ON c.id = p.child_id
       WHERE p.album_id = ? AND p.uploaded_by = ? ORDER BY p.id`),
-    albumCount: db.prepare('SELECT COUNT(*) AS n FROM albums WHERE photographer_id = ?'),
+    albumCount: db.prepare('SELECT COUNT(*) AS n FROM albums a WHERE photographer_id = ? AND EXISTS (SELECT 1 FROM photos p WHERE p.album_id = a.id)'),
   };
-  q.albums = db.prepare(`${q.albumSelect} WHERE a.photographer_id = ? GROUP BY a.id ORDER BY a.created_at DESC, a.id DESC`);
+  q.albums = db.prepare(`${q.albumSelect} WHERE a.photographer_id = ? GROUP BY a.id HAVING COUNT(p.id) > 0 ORDER BY a.created_at DESC, a.id DESC`);
   q.album = db.prepare(`${q.albumSelect} WHERE a.id = ? AND a.photographer_id = ? GROUP BY a.id`);
   q.familyAlbums = db.prepare(`${q.albumSelect} WHERE a.photographer_id = ? AND a.id IN
       (SELECT album_id FROM photos WHERE uploaded_by = ? AND assigned_to = ? AND album_id IS NOT NULL)
@@ -217,6 +226,7 @@ module.exports = function studioRoutes(ctx) {
     const known = ident && list.find((f) => f.identifier === ident.value || f.identifier === wanted);
     res.render('studio/upload', {
       title: 'Upload photos',
+      maxFileMb: MAX_FILE_MB,
       families: list,
       selected: known ? known.identifier : (wanted ? OTHER : ''),
       other: known ? '' : wanted,
@@ -265,6 +275,99 @@ module.exports = function studioRoutes(ctx) {
       req.flash(summary.type, `${summary.message} Your album is ready to share.`);
       res.redirect(`/studio/albums/${albumId}`);
     } catch (err) { next(err); }
+  });
+
+  // ---------- Background uploads: start an album, send photos one at a time, then finish ----------
+  router.post('/studio/albums', photographer, (req, res) => {
+    const raw = req.body.client === OTHER ? str(req.body.client_other, 254) : str(req.body.client, 254);
+    const client = resolveClient(raw);
+    if (client.error) return res.status(400).json({ error: client.error });
+    let childId = intOrNull(req.body.child_id);
+    if (childId && !(client.parent && q.childOf.get(childId, client.parent.id))) childId = null;
+    const caption = str(req.body.caption, 500);
+    const title = (caption || `Photos from ${req.user.studio_name || req.user.name}`).slice(0, 120);
+    q.dropEmptyAlbums.run(req.user.id);
+    const { lastInsertRowid } = q.startAlbum.run({
+      token: crypto.randomBytes(12).toString('base64url'),
+      photographer_id: req.user.id,
+      assigned_to: client.assignedTo,
+      title,
+      caption,
+      child_id: childId,
+      taken_on: cleanDate(req.body.taken_on),
+    });
+    const id = Number(lastInsertRowid);
+    res.json({
+      id,
+      family: client.parent ? client.parent.name : formatPhone(client.assignedTo),
+      photosUrl: `/studio/albums/${id}/photos`,
+      doneUrl: `/studio/albums/${id}/done`,
+    });
+  });
+
+  router.post('/studio/albums/:id/photos', photographer, receiveOnePhoto(storage), verifyCsrf(storage), async (req, res, next) => {
+    const file = req.file;
+    const discard = () => { if (file) storage.discardTemp([file]); };
+    try {
+      const album = q.ownAlbum.get(Number(req.params.id) || 0, req.user.id);
+      if (!album) { discard(); return res.status(404).json({ error: 'This album no longer exists.' }); }
+      if (req.uploadError) return res.status(req.uploadErrorStatus).json({ error: req.uploadError });
+      if (!file) return res.status(400).json({ error: 'No photo was sent.' });
+
+      // The browser retries when a connection drops; the key makes sure a photo is only saved once.
+      const key = str(req.body.key, 300) || null;
+      const already = key && q.photoByKey.get(album.id, key);
+      if (already) { discard(); return res.json({ id: already.id, duplicate: true }); }
+
+      // Looked up again for every photo, so a parent who signs up mid-upload gets the rest straight away.
+      const client = resolveClient(album.assigned_to);
+      if (client.error) { discard(); return res.status(400).json({ error: client.error }); }
+      const childId = album.child_id && client.parent && q.childOf.get(album.child_id, client.parent.id) ? album.child_id : null;
+
+      let result;
+      try {
+        result = await ingestUploads(ctx, [file], {
+          uploadedBy: req.user.id,
+          source: 'photographer',
+          parentId: client.parent && client.parent.id,
+          assignedTo: client.assignedTo,
+          childId,
+          caption: album.caption,
+          takenOn: album.taken_on,
+          albumId: album.id,
+          uploadKey: key,
+        });
+      } catch (err) {
+        const again = key && err.code === 'SQLITE_CONSTRAINT_UNIQUE' && q.photoByKey.get(album.id, key);
+        if (again) return res.json({ id: again.id, duplicate: true });
+        throw err;
+      }
+      if (!result.saved.length) {
+        const reason = (result.failed[0] || '').slice(fileName(file).length + 1) || 'could not be saved';
+        return res.status(422).json({ error: reason });
+      }
+      res.json({ id: result.saved[0] });
+    } catch (err) {
+      discard();
+      next(err);
+    }
+  });
+
+  router.post('/studio/albums/:id/done', photographer, (req, res) => {
+    const album = q.album.get(Number(req.params.id) || 0, req.user.id);
+    if (!album) return res.status(404).json({ error: 'This album no longer exists.' });
+    const failed = Math.min(100000, Math.max(0, Number(req.body.failed) || 0));
+    if (!album.photo_count) {
+      q.dropAlbumIfEmpty.run(album.id, req.user.id);
+      req.flash('error', 'No photos were uploaded, so no album was made.');
+      return res.json({ next: `/studio/upload?client=${encodeURIComponent(album.family || album.assigned_to)}` });
+    }
+    const n = album.photo_count;
+    const parts = [`${n} photo${n === 1 ? '' : 's'} uploaded.`];
+    if (failed) parts.push(`${failed} couldn’t be uploaded.`);
+    parts.push('Your album is ready to share.');
+    req.flash(failed ? 'warning' : 'success', parts.join(' '));
+    res.json({ next: `/studio/albums/${album.id}` });
   });
 
   // ---------- Albums ----------

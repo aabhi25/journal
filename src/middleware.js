@@ -95,4 +95,21 @@ function receivePhotos(storage) {
   });
 }
 
-module.exports = { loadUser, forcePasswordChange, flash, csrfToken, verifyCsrf, csrfForForms, requireRole, receivePhotos, MAX_FILES };
+/** One photo per request: used by the photographer's background uploader, which sends photos one by one. */
+function receiveOnePhoto(storage) {
+  const upload = multer({
+    dest: storage.tmpDir,
+    limits: { fileSize: MAX_FILE_MB * 1024 * 1024, files: 1, fields: 5 },
+  }).single('photo');
+  return (req, res, next) => upload(req, res, (err) => {
+    if (err) {
+      storage.discardTemp(req.file ? [req.file] : []);
+      req.file = null;
+      req.uploadError = err.code === 'LIMIT_FILE_SIZE' ? `is larger than ${MAX_FILE_MB} MB` : 'could not be received';
+      req.uploadErrorStatus = err.code === 'LIMIT_FILE_SIZE' ? 413 : 400;
+    }
+    next();
+  });
+}
+
+module.exports = { loadUser, forcePasswordChange, flash, csrfToken, verifyCsrf, csrfForForms, requireRole, receivePhotos, receiveOnePhoto, MAX_FILES, MAX_FILE_MB };

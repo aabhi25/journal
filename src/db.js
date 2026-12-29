@@ -195,6 +195,16 @@ const MIGRATIONS = [
       CREATE INDEX idx_photos_album ON photos (album_id);
     `);
   },
+  // 8: big uploads arrive one photo at a time, into an album created first.
+  (db) => {
+    db.exec(`
+      ALTER TABLE albums ADD COLUMN caption TEXT NOT NULL DEFAULT '';
+      ALTER TABLE albums ADD COLUMN child_id INTEGER REFERENCES children(id) ON DELETE SET NULL;
+      ALTER TABLE albums ADD COLUMN taken_on TEXT;
+      ALTER TABLE photos ADD COLUMN upload_key TEXT;
+      CREATE UNIQUE INDEX idx_photos_upload_key ON photos (album_id, upload_key) WHERE upload_key IS NOT NULL;
+    `);
+  },
 ];
 
 function migrate(db) {

@@ -321,6 +321,68 @@ test('albums: each upload gets a private link the family signs in to open and do
   assert.equal((await new Client().get('/a/not-a-real-token-123')).location, '/login?next=%2Fa%2Fnot-a-real-token-123');
 });
 
+test('background upload: album first, then any number of photos one at a time, retries saved once', async () => {
+  const studio = await staff('photographer');
+  const mobile = uniquePhone();
+  await studio.get('/studio');
+  await studio.post('/studio/families', { name: 'Tara', phone: mobile, children: 'Kabir' });
+  const kid = JSON.parse((await studio.get(`/studio/lookup?q=${mobile}`)).text).children[0];
+
+  const page = await studio.get('/studio/upload');
+  assert.match(page.text, /Select as many as you like/);
+  assert.doesNotMatch(page.text, /up to 30 at a time/);
+
+  const bad = await studio.post('/studio/albums', { client: '' });
+  assert.equal(bad.status, 400);
+  const start = await studio.post('/studio/albums', { client: `+91${mobile}`, child_id: String(kid.id), caption: 'Birthday party' });
+  assert.equal(start.status, 200);
+  const album = JSON.parse(start.text);
+  assert.equal(album.family, 'Tara');
+  assert.doesNotMatch((await studio.get('/studio/albums')).text, /Birthday party/, 'an album shows up once it has photos');
+
+  const sendOne = async (key, file, csrf = studio.csrf) => {
+    const body = new FormData();
+    body.append('key', key);
+    body.append('photo', new Blob([file.data], { type: 'image/jpeg' }), file.name);
+    const res = await fetch(base + album.photosUrl, { method: 'POST', body, headers: { cookie: studio.cookieHeader(), 'x-csrf-token': csrf || '', accept: 'application/json' } });
+    return { status: res.status, data: res.headers.get('content-type').includes('json') ? await res.json() : null };
+  };
+  const files = Array.from({ length: 35 }, (_, i) => photo(`p${i}.jpg`));
+  const results = [];
+  for (let i = 0; i < files.length; i += 5) results.push(...await Promise.all(files.slice(i, i + 5).map((f, j) => sendOne(`${i + j}:${f.name}`, f))));
+  assert.ok(results.every((r) => r.status === 200 && r.data.id), 'more than 30 photos go into one album');
+  const retry = await sendOne('0:p0.jpg', files[0]);
+  assert.equal(retry.data.duplicate, true);
+  assert.equal(retry.data.id, results[0].data.id, 'a retried photo is saved only once');
+  const notPhoto = await sendOne('x:notes.jpg', { name: 'notes.jpg', data: Buffer.from('not really a photo') });
+  assert.equal(notPhoto.status, 422);
+  assert.match(notPhoto.data.error, /not an image/);
+  assert.equal((await sendOne('y:a.jpg', files[1], 'wrong-token')).status, 403);
+
+  const row = ctx.db.prepare('SELECT COUNT(*) n, MIN(child_id) child, MIN(caption) caption FROM photos WHERE album_id = ?').get(album.id);
+  assert.deepEqual(row, { n: 35, child: kid.id, caption: 'Birthday party' });
+
+  const done = JSON.parse((await studio.post(album.doneUrl, { failed: '1' })).text);
+  assert.equal(done.next, `/studio/albums/${album.id}`);
+  const shown = await studio.get(done.next);
+  assert.match(shown.text, /35 photos uploaded\. 1 couldn’t be uploaded\. Your album is ready to share\./);
+  assert.match((await studio.get('/studio/albums')).text, /Birthday party/);
+
+  // Another photographer can't add to this album.
+  const other = await staff('photographer');
+  await other.get('/studio');
+  const body = new FormData();
+  body.append('photo', new Blob([jpeg], { type: 'image/jpeg' }), 'x.jpg');
+  const foreign = await fetch(base + album.photosUrl, { method: 'POST', body, headers: { cookie: other.cookieHeader(), 'x-csrf-token': other.csrf } });
+  assert.equal(foreign.status, 404);
+
+  // An upload that never sent a photo leaves no album behind.
+  const empty = JSON.parse((await studio.post('/studio/albums', { client: `+91${mobile}` })).text);
+  const gone = JSON.parse((await studio.post(empty.doneUrl, {})).text);
+  assert.match(gone.next, /^\/studio\/upload/);
+  assert.equal(ctx.db.prepare('SELECT COUNT(*) n FROM albums WHERE id = ?').get(empty.id).n, 0);
+});
+
 test('parents sign up with a mobile number and receive photos waiting for it; sign-up can be turned off', async () => {
   const studio = await staff('photographer');
   const mobile = uniquePhone();

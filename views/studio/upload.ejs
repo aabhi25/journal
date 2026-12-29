@@ -13,7 +13,7 @@
   </div>
 <% } %>
 
-<form method="post" action="/studio/upload" enctype="multipart/form-data" class="form upload-flow" data-upload-form>
+<form method="post" action="/studio/upload" enctype="multipart/form-data" class="form upload-flow" data-upload-form data-studio-upload data-max-mb="<%= maxFileMb %>">
   <input type="hidden" name="_csrf" value="<%= csrfToken %>">
 
   <section class="card flow-card">
@@ -44,12 +44,37 @@
   <section class="card flow-card">
     <div class="flow-head"><span class="step-num">2</span><h2>Add the photos</h2></div>
     <label>Album name <span class="opt">optional, shown to the family</span><input name="caption" maxlength="120" placeholder="e.g. Spring mini-session in the park"></label>
-    <%- include('../partials/upload-field') %>
+    <%- include('../partials/upload-field', { uploadNote: `Select as many as you like · JPEG, PNG, WebP, GIF or AVIF · up to ${maxFileMb} MB each` }) %>
   </section>
 
   <div class="flow-submit">
-    <p class="muted small"><span class="step-num step-num-sm">3</span> Next you’ll get a link to send them. They sign in to view and download.</p>
+    <p class="muted small"><span class="step-num step-num-sm">3</span> Photos upload in the background. Then you’ll get a link to send them.</p>
     <button class="btn" data-submit>Upload and create link</button>
   </div>
 </form>
+
+<section class="card upload-panel" data-upload-panel hidden>
+  <div class="up-head">
+    <div>
+      <p class="up-eyebrow" data-up-eyebrow>Uploading</p>
+      <h2 data-up-title>Uploading photos</h2>
+    </div>
+    <div class="up-actions" data-up-actions>
+      <button type="button" class="btn btn-ghost btn-small" data-up-pause>Pause</button>
+      <button type="button" class="btn btn-ghost btn-small" data-up-cancel>Stop</button>
+    </div>
+  </div>
+  <div class="up-bar" role="progressbar" aria-label="Upload progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" data-up-bar><span></span></div>
+  <div class="up-stats">
+    <strong data-up-count></strong>
+    <span data-up-eta aria-live="polite"></span>
+  </div>
+  <p class="muted small up-detail" data-up-detail></p>
+  <p class="up-note small" data-up-note>You can keep working in another tab or app while this runs. Keep this tab open until it finishes. Photos already uploaded are saved even if you stop.</p>
+  <details class="up-failed" data-up-failed hidden><summary></summary><ul></ul></details>
+  <div class="up-done" data-up-done hidden>
+    <button type="button" class="btn" data-up-open>Open album and share link</button>
+    <button type="button" class="btn btn-ghost" data-up-retry hidden>Try again</button>
+  </div>
+</section>
 <%- include('../partials/foot') %>

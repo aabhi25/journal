@@ -3,6 +3,11 @@
   'use strict';
   const $ = (sel, root = document) => root.querySelector(sel);
   const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
+  const formatBytes = (n) => {
+    if (n < 1024 * 1024) return `${Math.max(1, Math.round(n / 1024))} KB`;
+    if (n < 1024 ** 3) return `${(n / 1024 ** 2).toFixed(n < 10 * 1024 ** 2 ? 1 : 0)} MB`;
+    return `${(n / 1024 ** 3).toFixed(1)} GB`;
+  };
 
   // ----- The app's own centred pop-up. Never the browser's alert()/confirm() boxes. -----
   const ICONS = {
@@ -88,7 +93,8 @@
     const render = () => {
       previews.replaceChildren();
       const files = [...input.files];
-      files.slice(0, 60).forEach((f) => {
+      const SHOWN = 23; // a full selection can be thousands of photos: preview a few, count the rest
+      files.slice(0, SHOWN).forEach((f) => {
         if (!f.type.startsWith('image/')) return;
         const img = document.createElement('img');
         img.alt = '';
@@ -96,15 +102,24 @@
         img.onload = () => URL.revokeObjectURL(img.src);
         previews.append(img);
       });
+      if (files.length > SHOWN) {
+        const more = document.createElement('span');
+        more.className = 'preview-more';
+        more.textContent = `+${(files.length - SHOWN).toLocaleString()}`;
+        previews.append(more);
+      }
       zone.classList.toggle('has-files', files.length > 0);
-      label.textContent = files.length ? `${files.length} photo${files.length === 1 ? '' : 's'} selected` : 'Choose photos';
+      const bytes = files.reduce((n, f) => n + f.size, 0);
+      label.textContent = files.length
+        ? `${files.length.toLocaleString()} photo${files.length === 1 ? '' : 's'} selected · ${formatBytes(bytes)}`
+        : 'Choose photos';
     };
     input.addEventListener('change', render);
     input.addEventListener('dragenter', () => zone.classList.add('drag'));
     ['dragleave', 'drop'].forEach((ev) => input.addEventListener(ev, () => zone.classList.remove('drag')));
   });
 
-  $$('[data-upload-form]').forEach((form) => form.addEventListener('submit', () => {
+  $$('[data-upload-form]:not([data-studio-upload])').forEach((form) => form.addEventListener('submit', () => {
     const btn = $('[data-submit]', form);
     if (btn) { btn.disabled = true; btn.textContent = 'Uploading…'; }
   }));
@@ -171,6 +186,363 @@
     if (otherInput) otherInput.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(lookup, 450); });
     syncOther();
     if (current()) lookup();
+  }
+
+  // ----- Photographer: upload any number of photos in the background -----
+  // The album is made first; then photos go up a few at a time, each in its own request, with retries
+  // when the connection drops. Progress, speed and the time left are shown as it runs.
+  const bulkForm = $('[data-studio-upload]');
+  const panel = $('[data-upload-panel]');
+  if (bulkForm && panel && window.XMLHttpRequest && window.FormData) {
+    const input = $('input[type=file]', bulkForm);
+    const csrf = $('input[name=_csrf]', bulkForm).value;
+    const maxBytes = (Number(bulkForm.dataset.maxMb) || 25) * 1024 * 1024;
+    const PARALLEL = 3;
+    const RETRY_SECONDS = [2, 5, 10, 20, 40];
+    const ui = {
+      eyebrow: $('[data-up-eyebrow]', panel),
+      title: $('[data-up-title]', panel),
+      bar: $('[data-up-bar]', panel),
+      count: $('[data-up-count]', panel),
+      eta: $('[data-up-eta]', panel),
+      detail: $('[data-up-detail]', panel),
+      note: $('[data-up-note]', panel),
+      actions: $('[data-up-actions]', panel),
+      pause: $('[data-up-pause]', panel),
+      cancel: $('[data-up-cancel]', panel),
+      failed: $('[data-up-failed]', panel),
+      done: $('[data-up-done]', panel),
+      open: $('[data-up-open]', panel),
+      retry: $('[data-up-retry]', panel),
+    };
+    const pageTitle = document.title;
+    let job = null;
+
+    const plural = (n, word) => `${n.toLocaleString()} ${word}${n === 1 ? '' : 's'}`;
+    const timeLeft = (sec) => {
+      if (sec < 45) return 'Less than a minute left';
+      if (sec < 90) return 'About a minute left';
+      const min = Math.round(sec / 60);
+      if (min < 60) return `About ${min} minutes left`;
+      const h = Math.floor(min / 60);
+      const m = min % 60;
+      return `About ${h} hour${h === 1 ? '' : 's'}${m ? ` ${m} min` : ''} left`;
+    };
+
+    // Leaving mid-upload stops it. In-app links and buttons ask in the app's own pop-up first;
+    // closing or reloading the tab can only be caught by the browser's own prompt.
+    const onBeforeUnload = (e) => { e.preventDefault(); e.returnValue = ''; };
+    const confirmLeave = () => showPopup({
+      message: 'Photos are still uploading. If you leave this page, the rest won’t be uploaded. The ones already done stay in the album.',
+      ok: 'Leave page', cancel: 'Keep uploading', danger: true,
+    });
+    const guardClick = (e) => {
+      const a = e.target.closest('a[href]');
+      if (!a || !isRunning() || a.target === '_blank' || e.defaultPrevented || e.metaKey || e.ctrlKey || e.shiftKey) return;
+      if (a.origin !== location.origin || a.hasAttribute('data-open-dialog')) return;
+      e.preventDefault();
+      confirmLeave().then((yes) => { if (yes) { stopGuard(); location.href = a.href; } });
+    };
+    const guardSubmit = (e) => {
+      // Pop-ups and dialogs submit with method="dialog": they don't leave the page.
+      if (!isRunning() || panel.contains(e.target) || e.target === bulkForm || e.target.method === 'dialog') return;
+      e.preventDefault();
+      const form = e.target;
+      confirmLeave().then((yes) => { if (yes) { stopGuard(); form.submit(); } });
+    };
+    const startGuard = () => {
+      window.addEventListener('beforeunload', onBeforeUnload);
+      document.addEventListener('click', guardClick, true);
+      document.addEventListener('submit', guardSubmit, true);
+    };
+    const stopGuard = () => {
+      window.removeEventListener('beforeunload', onBeforeUnload);
+      document.removeEventListener('click', guardClick, true);
+      document.removeEventListener('submit', guardSubmit, true);
+    };
+    const isRunning = () => job && !job.finished;
+
+    // Keep a laptop from sleeping halfway through a big upload, where the browser allows it.
+    const wake = {
+      lock: null,
+      async on() { try { if (navigator.wakeLock && !this.lock) this.lock = await navigator.wakeLock.request('screen'); } catch { this.lock = null; } },
+      off() { if (this.lock) this.lock.release().catch(() => {}); this.lock = null; },
+    };
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && isRunning() && !job.paused) wake.on(); });
+
+    const progressBytes = () => job.items.reduce((n, it) => n + (it.state === 'done' ? it.file.size : it.state === 'sending' ? it.loaded * 0.95 : 0), 0);
+
+    const render = () => {
+      const { items, total } = job;
+      const done = items.filter((it) => it.state === 'done').length;
+      const failed = items.filter((it) => it.state === 'failed');
+      const settled = done + failed.length;
+      const sentBytes = progressBytes();
+      const pct = total ? Math.min(100, (sentBytes / total) * 100) : 100;
+      ui.bar.firstElementChild.style.width = `${pct}%`;
+      ui.bar.setAttribute('aria-valuenow', String(Math.round(pct)));
+      ui.count.textContent = `${done.toLocaleString()} of ${plural(items.length, 'photo')}`;
+      ui.detail.textContent = `${formatBytes(Math.min(sentBytes, total))} of ${formatBytes(total)}${job.speed > 0 && !job.finished && !job.paused ? ` · ${formatBytes(job.speed)}/s` : ''}`;
+
+      if (job.finished) {
+        ui.eta.textContent = '';
+      } else if (job.paused) {
+        ui.eta.textContent = 'Paused';
+      } else if (!navigator.onLine) {
+        ui.eta.textContent = 'Waiting for the internet connection…';
+      } else if (job.eta == null) {
+        ui.eta.textContent = 'Working out the time left…';
+      } else {
+        ui.eta.textContent = timeLeft(job.eta);
+      }
+      document.title = job.finished ? pageTitle : `${Math.floor(pct)}% uploaded · ${pageTitle}`;
+
+      ui.failed.hidden = failed.length === 0;
+      if (failed.length) {
+        $('summary', ui.failed).textContent = `${plural(failed.length, 'photo')} couldn’t be uploaded`;
+        const list = $('ul', ui.failed);
+        list.replaceChildren(...failed.slice(0, 200).map((it) => {
+          const li = document.createElement('li');
+          const name = document.createElement('strong');
+          name.textContent = it.file.name;
+          li.append(name, ` ${it.error}`);
+          return li;
+        }));
+        if (failed.length > 200) list.append(Object.assign(document.createElement('li'), { textContent: `…and ${failed.length - 200} more` }));
+      }
+      return { done, failed, settled };
+    };
+
+    // Time left: measured from the last 20 seconds of progress, so it adapts when the connection speeds up or slows down.
+    const tick = () => {
+      if (!job || job.finished) return;
+      const now = performance.now();
+      if (!job.paused && navigator.onLine) {
+        job.samples.push([now, progressBytes()]);
+        while (job.samples.length > 2 && now - job.samples[0][0] > 20000) job.samples.shift();
+        const [t0, b0] = job.samples[0];
+        const span = (now - t0) / 1000;
+        if (span >= 3) {
+          const rate = (progressBytes() - b0) / span;
+          job.speed = job.speed ? job.speed * 0.6 + rate * 0.4 : rate;
+          const left = job.total - progressBytes();
+          job.eta = job.speed > 0 ? left / job.speed : null;
+        }
+      } else {
+        job.samples = [];
+      }
+      render();
+    };
+
+    const settle = (it, state, error) => {
+      it.state = state;
+      it.error = error || null;
+      it.xhr = null;
+      if (state !== 'sending') it.loaded = 0;
+    };
+
+    const retryLater = (it, why) => {
+      it.tries += 1;
+      if (it.tries > RETRY_SECONDS.length) { settle(it, 'failed', why || 'couldn’t be sent after several tries'); it.retryable = true; return; }
+      settle(it, 'waiting');
+      setTimeout(() => { if (it.state === 'waiting') { it.state = 'queued'; pump(); } }, RETRY_SECONDS[it.tries - 1] * 1000);
+    };
+
+    const send = (it) => {
+      it.state = 'sending';
+      it.loaded = 0;
+      const xhr = new XMLHttpRequest();
+      it.xhr = xhr;
+      xhr.open('POST', job.album.photosUrl);
+      xhr.setRequestHeader('X-CSRF-Token', csrf);
+      xhr.setRequestHeader('Accept', 'application/json');
+      xhr.timeout = 10 * 60 * 1000;
+      xhr.upload.onprogress = (e) => { if (e.lengthComputable) it.loaded = (e.loaded / e.total) * it.file.size; };
+      xhr.onload = () => {
+        let data = null;
+        try { data = JSON.parse(xhr.responseText); } catch { /* an HTML page: signed out or the session expired */ }
+        if (xhr.status === 200 && data && data.id) settle(it, 'done');
+        else if (xhr.status === 403 || (xhr.status === 200 && !data)) return fatal('You were signed out, so the upload stopped. Sign in again and upload the remaining photos. The ones already done are in the album.');
+        else if (xhr.status === 404) return fatal('This album was removed, so the upload stopped.');
+        else if ([408, 425, 429].includes(xhr.status) || xhr.status >= 500 || xhr.status === 0) retryLater(it);
+        else settle(it, 'failed', (data && data.error) || 'couldn’t be uploaded');
+        pump();
+      };
+      xhr.onerror = () => { retryLater(it); pump(); };
+      xhr.ontimeout = xhr.onerror;
+      xhr.onabort = () => { if (it.state === 'sending') settle(it, 'queued'); };
+      const body = new FormData();
+      body.append('key', it.key);
+      body.append('photo', it.file, it.file.name);
+      xhr.send(body);
+    };
+
+    const pump = () => {
+      if (!job || job.finished) return;
+      if (!job.paused && navigator.onLine) {
+        let active = job.items.filter((it) => it.state === 'sending').length;
+        for (const it of job.items) {
+          if (active >= PARALLEL) break;
+          if (it.state === 'queued') { send(it); active += 1; }
+        }
+      }
+      const { settled } = render();
+      if (settled === job.items.length) complete();
+    };
+
+    const abortAll = () => job.items.forEach((it) => { if (it.xhr) it.xhr.abort(); });
+
+    const showEnd = ({ eyebrow, title, note }) => {
+      job.finished = true;
+      clearInterval(job.timer);
+      stopGuard();
+      wake.off();
+      render();
+      ui.eyebrow.textContent = eyebrow;
+      ui.title.textContent = title;
+      ui.note.textContent = note || '';
+      ui.note.hidden = !note;
+      ui.actions.hidden = true;
+      panel.classList.add('is-finished');
+    };
+
+    const finishAlbum = async () => {
+      const failed = job.items.filter((it) => it.state === 'failed').length + job.items.filter((it) => ['queued', 'waiting'].includes(it.state)).length;
+      ui.open.disabled = true;
+      try {
+        const res = await fetch(job.album.doneUrl, {
+          method: 'POST',
+          headers: { 'content-type': 'application/x-www-form-urlencoded', Accept: 'application/json' },
+          body: new URLSearchParams({ _csrf: csrf, failed: String(failed) }),
+        });
+        const data = await res.json();
+        location.href = data.next || `/studio/albums/${job.album.id}`;
+      } catch {
+        location.href = `/studio/albums/${job.album.id}`;
+      }
+    };
+
+    const complete = () => {
+      const failed = job.items.filter((it) => it.state === 'failed');
+      const done = job.items.length - failed.length;
+      if (!failed.length) {
+        showEnd({ eyebrow: 'Done', title: `All ${plural(done, 'photo')} uploaded` });
+        ui.bar.classList.add('ok');
+        finishAlbum();
+        return;
+      }
+      const canRetry = failed.some((it) => it.retryable);
+      showEnd({
+        eyebrow: done ? 'Almost done' : 'Upload failed',
+        title: done ? `${plural(done, 'photo')} uploaded, ${failed.length.toLocaleString()} couldn’t be` : 'None of the photos could be uploaded',
+        note: `The list below says why. ${canRetry ? 'You can try those again' : 'Fix those files and upload them again later'}${done ? ', or open the album now and share what’s there.' : '.'}`,
+      });
+      ui.done.hidden = false;
+      ui.open.hidden = done === 0;
+      ui.retry.hidden = !canRetry;
+    };
+
+    function fatal(message) {
+      if (!job || job.finished) return;
+      abortAll();
+      const done = job.items.filter((it) => it.state === 'done').length;
+      showEnd({ eyebrow: 'Stopped', title: done ? `${plural(done, 'photo')} uploaded before it stopped` : 'The upload stopped', note: message });
+      ui.done.hidden = false;
+      ui.open.hidden = done === 0;
+      ui.retry.hidden = true;
+    }
+
+    ui.pause.addEventListener('click', () => {
+      job.paused = !job.paused;
+      ui.pause.textContent = job.paused ? 'Resume' : 'Pause';
+      panel.classList.toggle('is-paused', job.paused);
+      if (job.paused) { abortAll(); wake.off(); } else { job.samples = []; wake.on(); }
+      pump();
+    });
+
+    ui.cancel.addEventListener('click', () => {
+      const done = job.items.filter((it) => it.state === 'done').length;
+      showPopup({
+        message: `Stop uploading? ${done ? `The ${plural(done, 'photo')} already uploaded stay in the album.` : 'Nothing has been uploaded yet.'}`,
+        ok: 'Stop upload', cancel: 'Keep uploading', danger: true,
+      }).then((yes) => {
+        if (!yes || job.finished) return;
+        abortAll();
+        job.items.forEach((it) => { if (it.state !== 'done' && it.state !== 'failed') settle(it, 'failed', 'wasn’t uploaded (stopped)'); });
+        if (!done) { showEnd({ eyebrow: 'Stopped', title: 'Upload stopped' }); finishAlbum(); return; }
+        showEnd({ eyebrow: 'Stopped', title: `${plural(done, 'photo')} uploaded`, note: 'The rest weren’t uploaded. You can open the album and share what’s there.' });
+        ui.done.hidden = false;
+        ui.open.hidden = false;
+        ui.retry.hidden = true;
+      });
+    });
+
+    ui.open.addEventListener('click', finishAlbum);
+
+    ui.retry.addEventListener('click', () => {
+      job.items.forEach((it) => { if (it.state === 'failed' && it.retryable) { it.tries = 0; it.retryable = false; settle(it, 'queued'); } });
+      job.finished = false;
+      job.eta = null;
+      job.samples = [];
+      panel.classList.remove('is-finished');
+      ui.done.hidden = true;
+      ui.actions.hidden = false;
+      ui.eyebrow.textContent = 'Uploading';
+      ui.title.textContent = `Uploading to ${job.album.family}`;
+      ui.note.hidden = false;
+      startGuard();
+      wake.on();
+      job.timer = setInterval(tick, 1000);
+      pump();
+    });
+
+    window.addEventListener('online', () => pump());
+    window.addEventListener('offline', () => { if (job) render(); });
+
+    bulkForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const files = [...input.files];
+      if (!files.length) {
+        showPopup({ message: 'Choose some photos first. Click the box or drag photos onto it.', alertOnly: true, ok: 'Got it' });
+        return;
+      }
+      const btn = $('[data-submit]', bulkForm);
+      btn.disabled = true;
+      btn.textContent = 'Starting…';
+      const fields = new URLSearchParams();
+      for (const [k, v] of new FormData(bulkForm)) if (typeof v === 'string') fields.append(k, v);
+      let album;
+      try {
+        const res = await fetch('/studio/albums', { method: 'POST', body: fields, headers: { Accept: 'application/json' } });
+        album = await res.json().catch(() => ({ error: 'You were signed out. Please sign in again.' }));
+        if (!res.ok || album.error) throw new Error(album.error || 'The upload couldn’t start.');
+      } catch (err) {
+        btn.disabled = false;
+        btn.textContent = 'Upload and create link';
+        showPopup({ message: `${err.message.includes('fetch') ? 'Couldn’t reach the server. Check the internet connection and try again.' : err.message}`, alertOnly: true, ok: 'OK' });
+        return;
+      }
+
+      const items = files.map((file, i) => ({
+        file, key: `${i}:${file.name}:${file.size}:${file.lastModified}`, state: 'queued', loaded: 0, tries: 0, error: null, xhr: null,
+      }));
+      items.forEach((it) => {
+        if (it.file.size > maxBytes) settle(it, 'failed', `is larger than ${bulkForm.dataset.maxMb} MB`);
+        else if (it.file.type && !it.file.type.startsWith('image/')) settle(it, 'failed', 'isn’t a photo');
+      });
+      job = { album, items, total: items.reduce((n, it) => n + (it.state === 'failed' ? 0 : it.file.size), 0), samples: [], speed: 0, eta: null, paused: false, finished: false };
+
+      bulkForm.hidden = true;
+      $$('.notice').forEach((n) => { n.hidden = true; });
+      panel.hidden = false;
+      ui.eyebrow.textContent = 'Uploading';
+      ui.title.textContent = `Uploading to ${album.family}`;
+      panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      startGuard();
+      wake.on();
+      job.timer = setInterval(tick, 1000);
+      pump();
+    });
   }
 
   // Copy-to-clipboard buttons (e.g. sign-in details for a new account).

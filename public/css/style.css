@@ -982,3 +982,28 @@ html:has(dialog[open]) { overflow: hidden; }
   .album-row { flex-wrap: wrap; }
   .share-link { flex-direction: column; }
 }
+
+/* ----- Background uploads ----- */
+.preview-more { aspect-ratio: 1; border-radius: 6px; background: var(--tint); color: var(--ink-2); display: flex; align-items: center; justify-content: center; font-size: .8rem; font-weight: 600; }
+.upload-panel { max-width: 760px; display: flex; flex-direction: column; gap: .9rem; }
+.upload-panel[hidden], .upload-flow[hidden], .up-done[hidden], .up-failed[hidden], .up-actions[hidden], .up-note[hidden] { display: none !important; }
+.up-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; }
+.up-head h2 { margin: 0; font-size: 1.35rem; }
+.up-eyebrow { margin: 0 0 .25rem; font-size: .78rem; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--accent); }
+.is-finished .up-eyebrow { color: #1f7a3d; }
+.up-actions { display: flex; gap: .5rem; flex-shrink: 0; }
+.up-bar { height: 10px; border-radius: 999px; background: var(--tint); overflow: hidden; }
+.up-bar span { display: block; height: 100%; width: 0; border-radius: inherit; background: linear-gradient(90deg, var(--accent), #5aa9ff); transition: width .6s ease; }
+.is-paused .up-bar span { background: var(--line-strong); }
+.up-bar.ok span { background: #34a853; }
+.up-stats { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; flex-wrap: wrap; }
+.up-stats strong { font-size: 1.05rem; font-weight: 600; }
+.up-stats span { color: var(--ink-2); font-weight: 500; }
+.up-detail { margin: -.5rem 0 0; font-variant-numeric: tabular-nums; }
+.up-note { margin: 0; padding: .75rem .9rem; border-radius: 12px; background: var(--tint); color: var(--ink-2); }
+.up-failed { border: 1px solid var(--line); border-radius: 12px; padding: .7rem .9rem; }
+.up-failed summary { cursor: pointer; font-weight: 600; color: var(--warn); }
+.up-failed ul { margin: .6rem 0 0; padding-left: 1.1rem; max-height: 220px; overflow: auto; font-size: .88rem; color: var(--ink-2); }
+.up-failed li { margin: .2rem 0; }
+.up-failed li strong { font-weight: 600; color: var(--ink); }
+.up-done { display: flex; gap: .6rem; flex-wrap: wrap; }

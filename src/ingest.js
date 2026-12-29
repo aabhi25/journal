@@ -2,6 +2,23 @@
 
 const { UserError } = require('./storage');
 
+// Resizing photos is CPU- and memory-heavy. However many uploads arrive at once, only a few are processed
+// at the same time; the rest wait their turn (PHOTO_WORKERS, default 2).
+const WORKERS = Math.max(1, Number(process.env.PHOTO_WORKERS) || 2);
+let busy = 0;
+const waiting = [];
+async function inTurn(fn) {
+  if (busy < WORKERS) busy += 1;
+  else await new Promise((resolve) => waiting.push(resolve)); // the slot is handed over, busy stays the same
+  try {
+    return await fn();
+  } finally {
+    const next = waiting.shift();
+    if (next) next();
+    else busy -= 1;
+  }
+}
+
 // Multer reports multipart filenames as latin1; recover the UTF-8 name.
 function fileName(f) {
   const name = Buffer.from(f.originalname || 'photo', 'latin1').toString('utf8');
@@ -15,9 +32,9 @@ function fileName(f) {
 async function ingestUploads({ db, storage }, files, fields) {
   const insert = db.prepare(`
     INSERT INTO photos (file_key, original_ext, storage, original_name, width, height, uploaded_by, source,
-                        parent_id, assigned_to, child_id, caption, taken_on, seen)
+                        parent_id, assigned_to, child_id, caption, taken_on, seen, album_id, upload_key)
     VALUES (@file_key, @original_ext, @storage, @original_name, @width, @height, @uploaded_by, @source,
-            @parent_id, @assigned_to, @child_id, @caption, @taken_on, @seen)`);
+            @parent_id, @assigned_to, @child_id, @caption, @taken_on, @seen, @album_id, @upload_key)`);
 
   const saved = [];
   const failed = [];
@@ -25,7 +42,7 @@ async function ingestUploads({ db, storage }, files, fields) {
     const name = fileName(f);
     let info;
     try {
-      info = await storage.ingest(f.path);
+      info = await inTurn(() => storage.ingest(f.path));
       const row = insert.run({
         file_key: info.file_key,
         original_ext: info.original_ext,
@@ -41,6 +58,8 @@ async function ingestUploads({ db, storage }, files, fields) {
         caption: fields.caption || '',
         taken_on: fields.takenOn || info.taken_on || null,
         seen: fields.source === 'parent' ? 1 : 0,
+        album_id: fields.albumId || null,
+        upload_key: fields.uploadKey || null,
       });
       saved.push(Number(row.lastInsertRowid));
     } catch (err) {
@@ -60,4 +79,4 @@ function uploadSummary({ saved, failed }) {
   return { type: failed.length ? (saved.length ? 'warning' : 'error') : 'success', message: parts.join(' ') };
 }
 
-module.exports = { ingestUploads, uploadSummary };
+module.exports = { ingestUploads, uploadSummary, fileName };
