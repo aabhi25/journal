@@ -75,7 +75,7 @@
     <form method="post" action="/admin/settings/general" class="form">
       <input type="hidden" name="_csrf" value="<%= csrfToken %>">
       <label class="toggle"><input type="checkbox" name="parent_signup" value="1" <%= general.parent_signup ? 'checked' : '' %>> Parents can create their own accounts</label>
-      <p class="muted small">When off, only photographers (or you) can create parent accounts, and the site's "Create account" buttons are hidden.</p>
+      <p class="muted small">When off, the site is invite-only: "Create account" shows a waitlist form, and families join when a photographer or you invite them (see Waitlist).</p>
       <label>Default country code <span class="opt">Added to 10-digit mobile numbers typed without one (91 = India)</span>
         <span class="cc-field"><span>+</span><input name="country_code" value="<%= general.country_code %>" inputmode="numeric" maxlength="4"></span>
       </label>

@@ -146,6 +146,8 @@ before(async () => {
     dataDir, sessionSecret: 'test-secret', loginAttempts: 10000,
     aiBaseUrls: { claude: `${aiBase}/claude`, openai: `${aiBase}/openai/v1` },
   });
+  assert.equal(ctx.settings.get('parent_signup'), '0', 'new sites start invite-only');
+  ctx.settings.setMany({ parent_signup: '1' }); // most tests sign parents up themselves
   server = ctx.app.listen(0);
   await new Promise((r) => server.once('listening', r));
   base = `http://127.0.0.1:${server.address().port}`;
@@ -275,8 +277,8 @@ test('parents sign up with a mobile number and receive photos waiting for it; si
   await admin.get('/admin/settings');
   await admin.post('/admin/settings/general', { country_code: '91' }); // checkbox unticked -> sign-up off
   const closed = new Client();
-  assert.match((await closed.get('/register')).text, /Accounts are by invitation/);
-  assert.doesNotMatch((await closed.get('/')).text, /href="\/register"/);
+  assert.match((await closed.get('/register')).text, /invite‑only, for now/);
+  assert.match((await closed.get('/')).text, /Request an invite/);
   await closed.get('/login');
   await closed.post('/register', { name: 'X', phone: uniquePhone(), password: 'password123', password_confirm: 'password123' });
   assert.equal(ctx.db.prepare("SELECT COUNT(*) n FROM users WHERE name = 'X'").get().n, 0);
@@ -286,16 +288,17 @@ test('parents sign up with a mobile number and receive photos waiting for it; si
 test('photos are private to their family and the photographer who uploaded them', async () => {
   const studio = await staff('photographer');
   const parent = new Client();
-  await parent.registerParent({ name: 'Alex', email: 'family@test.dev' });
+  const alexPhone = uniquePhone();
+  await parent.registerParent({ name: 'Alex', phone: alexPhone });
   await studio.get('/studio');
-  await studio.upload('/studio/upload', { client: 'Family@Test.dev' }, [photo()]);
+  await studio.upload('/studio/upload', { client: alexPhone }, [photo()]);
   const [id] = idsIn((await parent.get('/photos')).text);
   assert.ok(id);
 
   assert.equal((await parent.get(`/media/${id}/thumb`)).status, 200);
   assert.equal((await studio.get(`/media/${id}/display`)).status, 200);
   const stranger = new Client();
-  await stranger.registerParent({ name: 'Other', email: 'other@test.dev' });
+  await stranger.registerParent({ name: 'Other', phone: uniquePhone() });
   assert.equal((await stranger.get(`/media/${id}/thumb`)).status, 404);
   assert.equal((await stranger.get(`/photos/${id}`)).status, 404);
   assert.equal((await (await staff('photographer')).get(`/media/${id}/thumb`)).status, 404, 'another photographer');
@@ -315,13 +318,13 @@ test('photos are private to their family and the photographer who uploaded them'
 
 test('memory books: pages, photo ownership, ordering and reading', async () => {
   const parent = new Client();
-  await parent.registerParent({ name: 'Jo', email: 'jo@test.dev' });
+  await parent.registerParent({ name: 'Jo', phone: uniquePhone() });
   await parent.get('/photos/upload');
   await parent.upload('/photos/upload', {}, [photo('1.jpg'), photo('2.jpg')]);
   const [p1, p2] = idsIn((await parent.get('/photos')).text);
 
   const other = new Client();
-  await other.registerParent({ name: 'Kim', email: 'kim@test.dev' });
+  await other.registerParent({ name: 'Kim', phone: uniquePhone() });
   await other.get('/photos/upload');
   await other.upload('/photos/upload', {}, [photo('k.jpg')]);
   const [foreign] = idsIn((await other.get('/photos')).text);
@@ -354,10 +357,11 @@ test('memory books: pages, photo ownership, ordering and reading', async () => {
 test('moving a photo to another family detaches it from the old one', async () => {
   const studio = await staff('photographer');
   const a = new Client();
-  await a.registerParent({ name: 'A', email: 'fam-a@test.dev' });
+  const aPhone = uniquePhone();
+  await a.registerParent({ name: 'A', phone: aPhone });
   await studio.get('/studio');
-  await studio.upload('/studio/upload', { client: 'fam-a@test.dev' }, [photo()]);
-  const pid = (await studio.get('/studio/clients/fam-a%40test.dev')).text.match(/action="\/studio\/photos\/(\d+)"/)[1];
+  await studio.upload('/studio/upload', { client: aPhone }, [photo()]);
+  const pid = (await studio.get(`/studio/clients/${encodeURIComponent(`+91${aPhone}`)}`)).text.match(/action="\/studio\/photos\/(\d+)"/)[1];
 
   await a.get('/journals/new');
   const jid = (await a.post('/journals', { title: 'Book' })).location.split('/').pop();
@@ -411,7 +415,7 @@ test('superadmin connects Cloudflare R2; new photos are stored there and older o
   const endpoint = `http://127.0.0.1:${r2.srv.address().port}`;
   try {
     const parent = new Client();
-    await parent.registerParent({ name: 'Rae', email: 'rae@test.dev' });
+    await parent.registerParent({ name: 'Rae', phone: uniquePhone() });
     await parent.get('/photos/upload');
     await parent.upload('/photos/upload', {}, [photo('local.jpg')]);
     const [localId] = idsIn((await parent.get('/photos')).text);
@@ -548,7 +552,7 @@ test('superadmin pages use the left sidebar; other roles keep the top bar', asyn
 
 test('AI-written memory books: superadmin connects a provider, parents get a drafted book', async () => {
   const parent = new Client();
-  await parent.registerParent({ name: 'Ada', email: 'ada@test.dev' });
+  await parent.registerParent({ name: 'Ada', phone: uniquePhone() });
   assert.equal((await parent.get('/journals/ai')).location, '/journals/new', 'hidden until the superadmin sets it up');
   assert.doesNotMatch((await parent.get('/journals')).text, /Create with AI/);
 
@@ -583,7 +587,7 @@ test('AI-written memory books: superadmin connects a provider, parents get a dra
   setDate.run('2025-06-15', ids[1]);
   setDate.run('2025-09-01', ids[2]);
   const other = new Client();
-  await other.registerParent({ name: 'Bo', email: 'bo@test.dev' });
+  await other.registerParent({ name: 'Bo', phone: uniquePhone() });
   await other.get('/photos/upload');
   await other.upload('/photos/upload', {}, [photo('x.jpg')]);
   const [foreign] = idsIn((await other.get('/photos')).text);
@@ -653,4 +657,126 @@ test('AI-written memory books: superadmin connects a provider, parents get a dra
   await admin.post('/admin/settings/ai', { provider: '' });
   assert.equal((await parent.get('/journals/ai')).location, '/journals/new', 'turning it off hides it again');
   assert.equal(ctx.settings.get('ai_openai_key'), 'GOOD-KEY', 'keys are kept when turned off');
+});
+
+test('parents sign up and sign in with a mobile number only', async () => {
+  const c = new Client();
+  const login = await c.get('/login');
+  assert.match(login.text, /Mobile number/);
+  assert.match(login.text, /type="tel"/);
+  assert.doesNotMatch(login.text, /e-mail/i);
+  const register = await c.get('/register');
+  assert.doesNotMatch(register.text, /name="email"|e-mail/i);
+
+  const emailOnly = await c.post('/register', { name: 'Em', email: 'em@test.dev', password: 'password123', password_confirm: 'password123' });
+  assert.equal(emailOnly.status, 400);
+  assert.match(emailOnly.text, /enter your mobile number/);
+  assert.equal(ctx.db.prepare("SELECT COUNT(*) n FROM users WHERE name = 'Em'").get().n, 0);
+
+  const mobile = uniquePhone();
+  const ok = await c.post('/register', { name: 'Mo', phone: mobile, email: 'ignored@test.dev', password: 'password123', password_confirm: 'password123' });
+  assert.equal(ok.location, '/home');
+  assert.equal(ctx.db.prepare("SELECT email FROM users WHERE name = 'Mo'").get().email, null, 'an e-mail sent anyway is not stored');
+});
+
+test('invite only: families join the waitlist and the superadmin invites them', async () => {
+  const admin = await staff('admin');
+  await admin.get('/admin/settings');
+  await admin.post('/admin/settings/general', { country_code: '91' }); // sign-up off
+  try {
+    const visitor = new Client();
+    const page = await visitor.get('/register');
+    assert.match(page.text, /Join the waitlist/);
+    assert.doesNotMatch(page.text, /name="password"/);
+
+    assert.equal((await visitor.post('/waitlist', { name: 'Neha', phone: '12' })).status, 400);
+    const mobile = uniquePhone();
+    const joined = await visitor.post('/waitlist', { name: 'Neha Rao', phone: mobile });
+    assert.equal(joined.status, 200);
+    assert.match(joined.text, /You’re on the list, Neha/);
+    await visitor.post('/waitlist', { name: 'Neha R', phone: `+91 ${mobile}` });
+    const rows = ctx.db.prepare('SELECT * FROM waitlist WHERE phone = ?').all(`+91${mobile}`);
+    assert.equal(rows.length, 1, 'joining twice keeps one entry');
+    assert.equal(rows[0].name, 'Neha R');
+
+    // Someone who already has an account is sent to sign in.
+    const taken = await visitor.post('/waitlist', { name: 'Admin', phone: (await staffPhone()) });
+    assert.equal(taken.status, 400);
+
+    const list = await admin.get('/admin/waitlist');
+    assert.match(list.text, /Neha R/);
+    const invited = await admin.post(`/admin/waitlist/${rows[0].id}/invite`, {});
+    assert.equal(invited.status, 200);
+    assert.match(invited.text, /Invite ready/);
+    const password = invited.text.match(/class="creds-pass">([^<]+)</)[1];
+    assert.equal(ctx.db.prepare('SELECT COUNT(*) n FROM waitlist WHERE id = ?').get(rows[0].id).n, 0);
+
+    const family = new Client();
+    const signedIn = await family.login('/login', mobile, password);
+    assert.equal(signedIn.location, '/account/password', 'invited families choose their own password first');
+
+    ctx.db.prepare("INSERT INTO waitlist (name, phone) VALUES ('Gone', '+919000000001')").run();
+    const goneId = ctx.db.prepare("SELECT id FROM waitlist WHERE name = 'Gone'").get().id;
+    await admin.get('/admin/waitlist');
+    await admin.post(`/admin/waitlist/${goneId}/remove`, {});
+    assert.equal(ctx.db.prepare("SELECT COUNT(*) n FROM waitlist WHERE name = 'Gone'").get().n, 0);
+    assert.equal((await visitor.get('/admin/waitlist')).status === 200, false, 'only the superadmin sees the waitlist');
+  } finally {
+    ctx.settings.setMany({ parent_signup: '1' });
+  }
+
+  async function staffPhone() {
+    const mobile = uniquePhone();
+    ctx.accounts.create({ name: 'Has account', phone: `+91${mobile}`, password: 'password123', role: 'parent' });
+    return mobile;
+  }
+});
+
+test('contact us: messages are saved for the superadmin, never e-mailed', async () => {
+  const visitor = new Client();
+  const page = await visitor.get('/contact');
+  assert.equal(page.status, 200);
+  assert.match(page.text, /We’d love to hear from you/);
+  assert.match((await visitor.get('/')).text, /href="\/contact"/, 'linked from the footer');
+
+  const bad = await visitor.post('/contact', { name: 'Riya', phone: '98', topic: 'question', message: 'Hello there, a question.' });
+  assert.equal(bad.status, 400);
+  assert.equal((await visitor.post('/contact', { name: 'Riya', phone: uniquePhone(), topic: 'nope', message: 'Hello there, a question.' })).status, 400);
+  assert.equal((await visitor.post('/contact', { name: 'Riya', phone: uniquePhone(), topic: 'question', message: 'Hi' })).status, 400);
+
+  const mobile = uniquePhone();
+  const sent = await visitor.post('/contact', { name: 'Riya Shah', phone: mobile, topic: 'photographer', message: 'I run a studio <b>in Pune</b>\nand would like to join.' });
+  assert.equal(sent.status, 200);
+  assert.match(sent.text, /Thank you, Riya/);
+  const row = ctx.db.prepare('SELECT * FROM contact_messages WHERE phone = ?').get(`+91${mobile}`);
+  assert.equal(row.topic, 'photographer');
+  assert.equal(row.status, 'new');
+  assert.equal(row.user_id, null);
+
+  // Bots that fill in the hidden field get a thank-you and nothing is stored.
+  await visitor.post('/contact', { name: 'Bot', phone: uniquePhone(), topic: 'other', message: 'Buy cheap things now!!', website: 'spam.example' });
+  assert.equal(ctx.db.prepare("SELECT COUNT(*) n FROM contact_messages WHERE name = 'Bot'").get().n, 0);
+
+  // A signed-in parent's details are filled in and their account is linked.
+  const parent = new Client();
+  const parentPhone = uniquePhone();
+  await parent.registerParent({ name: 'Pia', phone: parentPhone });
+  assert.match((await parent.get('/contact')).text, /value="Pia"/);
+  await parent.post('/contact', { name: 'Pia', phone: parentPhone, topic: 'account', message: 'I cannot find my photos.' });
+  assert.ok(ctx.db.prepare("SELECT user_id FROM contact_messages WHERE name = 'Pia'").get().user_id);
+
+  // Only the superadmin can read them; text is shown safely.
+  assert.notEqual((await parent.get('/admin/messages')).status, 200);
+  const admin = await staff('admin');
+  const inbox = await admin.get('/admin/messages');
+  assert.match(inbox.text, /Riya Shah/);
+  assert.match(inbox.text, /&lt;b&gt;in Pune&lt;\/b&gt;/);
+  assert.match(inbox.text, /I’m a photographer/);
+
+  await admin.post(`/admin/messages/${row.id}/status`, { status: 'done' });
+  assert.equal(ctx.db.prepare('SELECT status FROM contact_messages WHERE id = ?').get(row.id).status, 'done');
+  assert.doesNotMatch((await admin.get('/admin/messages')).text, /Riya Shah/, 'done messages leave the New tab');
+  assert.match((await admin.get('/admin/messages?status=done')).text, /Riya Shah/);
+  await admin.post(`/admin/messages/${row.id}/delete`, { from: 'done' });
+  assert.equal(ctx.db.prepare('SELECT COUNT(*) n FROM contact_messages WHERE id = ?').get(row.id).n, 0);
 });

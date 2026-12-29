@@ -88,6 +88,12 @@ function cleanUsername(v) {
 }
 
 /** Sign-in field -> { email }, { username } or { phone } (with .value), or null. */
+/** "+919876543210" -> "+91 98765 43210" for display; other numbers are left as they are. */
+function formatPhone(phone) {
+  const m = /^\+91(\d{5})(\d{5})$/.exec(String(phone || ''));
+  return m ? `+91 ${m[1]} ${m[2]}` : String(phone || '');
+}
+
 function parseIdentifier(v, countryCode) {
   const s = str(v, 254);
   if (s.includes('@')) {
@@ -143,6 +149,7 @@ const THEMES = {
 };
 
 module.exports = {
+  formatPhone,
   cleanDate, formatDate, ageOn, ageLine, str, intOrNull, cleanEmail, cleanPhone, cleanUsername, parseIdentifier, tempPassword,
   safeNext, groupByMonth, THEMES,
 };

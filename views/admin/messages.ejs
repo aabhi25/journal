@@ -1,0 +1,50 @@
+<%- include('../partials/head') %>
+<div class="page-head">
+  <div>
+    <h1>Messages</h1>
+    <p class="muted">Everything sent through the <a href="/contact">Contact us</a> page. Messages are kept here and never e-mailed. Reply by phone or WhatsApp, then mark them done.</p>
+  </div>
+</div>
+
+<nav class="tabs" aria-label="Filter messages">
+  <% [['new', 'New'], ['done', 'Done'], ['all', 'All']].forEach(([key, label]) => { %>
+    <a class="tab<%= status === key ? ' active' : '' %>" href="/admin/messages<%= key === 'new' ? '' : '?status=' + key %>"<%= status === key ? ' aria-current=page' : '' %>><%= label %> <span class="side-count"><%= counts[key] %></span></a>
+  <% }) %>
+</nav>
+
+<% if (!messages.length) { %>
+  <div class="empty"><p><%= status === 'new' ? 'You’re all caught up. New messages will appear here.' : 'No messages here yet.' %></p></div>
+<% } %>
+<div class="msg-list">
+  <% messages.forEach(function (m) { %>
+    <article class="msg<%= m.status === 'new' ? ' is-new' : '' %>" id="msg-<%= m.id %>">
+      <div class="msg-head">
+        <span class="avatar"><%= m.name.charAt(0).toUpperCase() %></span>
+        <span class="msg-who">
+          <strong><%= m.name %></strong>
+          <span class="muted small">
+            <a href="tel:<%= m.phone %>"><%= formatPhone(m.phone) %></a> ·
+            <a href="https://wa.me/<%= m.phone.replace(/\D/g, '') %>" target="_blank" rel="noopener">WhatsApp</a> ·
+            <%= formatDate(m.created_at, 'short') %><% if (m.user_role) { %> · signed-in <%= m.user_role %><% } %>
+          </span>
+          <span class="msg-topic"><%= topics[m.topic] || m.topic %></span>
+        </span>
+        <span class="msg-actions">
+          <form method="post" action="/admin/messages/<%= m.id %>/status">
+            <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+            <input type="hidden" name="from" value="<%= status %>">
+            <input type="hidden" name="status" value="<%= m.status === 'new' ? 'done' : 'new' %>">
+            <button class="btn btn-small<%= m.status === 'new' ? '' : ' btn-ghost' %>"><%= m.status === 'new' ? 'Mark done' : 'Reopen' %></button>
+          </form>
+          <form method="post" action="/admin/messages/<%= m.id %>/delete" data-confirm="Delete this message from <%= m.name %>? This can’t be undone.">
+            <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+            <input type="hidden" name="from" value="<%= status %>">
+            <button class="btn btn-small btn-danger-ghost">Delete</button>
+          </form>
+        </span>
+      </div>
+      <p class="msg-body"><%= m.message %></p>
+    </article>
+  <% }) %>
+</div>
+<%- include('../partials/foot') %>

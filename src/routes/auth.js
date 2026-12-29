@@ -3,12 +3,12 @@
 const express = require('express');
 const bcrypt = require('bcryptjs');
 const { rateLimit } = require('express-rate-limit');
-const { str, cleanEmail, cleanPhone, parseIdentifier, safeNext } = require('../helpers');
+const { str, cleanPhone, parseIdentifier, safeNext } = require('../helpers');
 const { HOME, LOGIN } = require('../accounts');
 
 // The three sign-in pages. Only the parent one is linked from the public site.
 const LOGIN_PAGES = {
-  parent: { path: LOGIN.parent, heading: 'Welcome back', intro: 'Sign in to see your family’s photos.', staff: false, label: 'Mobile number or e-mail', placeholder: 'e.g. 98765 43210' },
+  parent: { path: LOGIN.parent, heading: 'Welcome back', intro: 'Sign in to see your family’s photos.', staff: false, label: 'Mobile number', placeholder: 'e.g. 98765 43210', tel: true },
   photographer: { path: LOGIN.photographer, heading: 'Studio sign-in', intro: 'For photographers.', staff: true, label: 'Mobile number or e-mail', placeholder: 'e.g. 98765 43210' },
   admin: { path: LOGIN.admin, heading: 'Administrator sign-in', intro: 'Little Moments administration.', staff: true, label: 'Username or e-mail', placeholder: '' },
 };
@@ -59,24 +59,41 @@ module.exports = function authRoutes({ db, settings, accounts, loginAttempts }) 
     res.render('auth/register', { title: 'Create account', form: {}, error: null });
   });
 
+  // Invite only: families leave their name and mobile number on the waitlist.
+  const waitlist = {
+    find: db.prepare('SELECT id FROM waitlist WHERE phone = ?'),
+    add: db.prepare('INSERT INTO waitlist (name, phone) VALUES (?, ?) ON CONFLICT(phone) DO UPDATE SET name = excluded.name'),
+  };
+  router.post('/waitlist', limiter, (req, res) => {
+    if (settings.bool('parent_signup')) return res.redirect('/register');
+    const form = { name: str(req.body.name, 80), phone: str(req.body.phone, 30) };
+    const fail = (error) => res.status(400).render('auth/register', { title: 'Join the waitlist', form, error });
+    const phone = form.phone ? cleanPhone(form.phone, cc()) : null;
+    if (!form.name) return fail('Please tell us your name.');
+    if (!form.phone) return fail('Please enter your mobile number.');
+    if (!phone) return fail('That mobile number doesn’t look right.');
+    if (accounts.find({ phone })) return fail('You already have an account with this number. Please sign in instead.');
+    waitlist.add.run(form.name, phone);
+    res.render('auth/register', { title: 'You’re on the list', form: {}, error: null, joined: { name: form.name.split(' ')[0], phone } });
+  });
+
   router.post('/register', limiter, (req, res) => {
     if (!settings.bool('parent_signup')) return res.redirect('/register');
-    const form = { name: str(req.body.name, 80), phone: str(req.body.phone, 30), email: str(req.body.email, 254) };
+    // Parents sign up and sign in with their mobile number only.
+    const form = { name: str(req.body.name, 80), phone: str(req.body.phone, 30) };
     const fail = (error) => res.status(400).render('auth/register', { title: 'Create account', form, error });
 
     const phone = form.phone ? cleanPhone(form.phone, cc()) : null;
-    const email = form.email ? cleanEmail(form.email) : null;
     const password = String(req.body.password || '');
     if (!form.name) return fail('Please enter your name.');
-    if (form.phone && !phone) return fail('Please enter a valid mobile number.');
-    if (form.email && !email) return fail('Please enter a valid e-mail address.');
-    if (!phone && !email) return fail('Please enter your mobile number or e-mail address.');
+    if (!form.phone) return fail('Please enter your mobile number.');
+    if (!phone) return fail('Please enter a valid mobile number.');
     if (password.length < 8) return fail('Your password needs at least 8 characters.');
     if (password !== String(req.body.password_confirm || '')) return fail('The two passwords do not match.');
-    const conflict = accounts.conflict({ email, phone });
+    const conflict = accounts.conflict({ phone });
     if (conflict) return fail(`${conflict} Try signing in.`);
 
-    const { id, claimed } = accounts.create({ name: form.name, email, phone, password, role: 'parent' });
+    const { id, claimed } = accounts.create({ name: form.name, phone, password, role: 'parent' });
     req.session.userId = id;
     req.flash('success', claimed
       ? `Welcome! Your photographer has already shared ${claimed} photo${claimed === 1 ? '' : 's'} with you.`

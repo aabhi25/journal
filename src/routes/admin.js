@@ -30,11 +30,14 @@ module.exports = function adminRoutes({ db, settings, accounts, storage, ai }) {
       WHERE u.role = 'parent' AND (@q = '' OR u.name LIKE @like OR u.email LIKE @like OR u.phone LIKE @like)
       ORDER BY u.created_at DESC LIMIT 200`),
     setDisabled: db.prepare('UPDATE users SET disabled = ? WHERE id = ?'),
+    waitlist: db.prepare('SELECT * FROM waitlist ORDER BY created_at, id'),
+    waitlistEntry: db.prepare('SELECT * FROM waitlist WHERE id = ?'),
+    waitlistRemove: db.prepare('DELETE FROM waitlist WHERE id = ?'),
   };
 
   const loginUrl = (req, role) => `${req.protocol}://${req.get('host')}${LOGIN[role]}`;
 
-  const credentials = (req, res, user, password, heading) => {
+  const credentials = (req, res, user, password, heading, back) => {
     res.set('Cache-Control', 'no-store');
     res.render('shared/credentials', {
       title: heading,
@@ -43,7 +46,7 @@ module.exports = function adminRoutes({ db, settings, accounts, storage, ai }) {
       identifier: user.phone || user.email,
       password,
       loginUrl: loginUrl(req, user.role),
-      back: user.role === 'parent' ? '/admin/parents' : '/admin',
+      back: back || (user.role === 'parent' ? '/admin/parents' : '/admin'),
     });
   };
 
@@ -95,6 +98,35 @@ module.exports = function adminRoutes({ db, settings, accounts, storage, ai }) {
       search,
       parents: q.parents.all({ q: search, like: `%${search}%` }),
     });
+  });
+
+  // ---------- Waitlist (invite only) ----------
+  router.get('/admin/waitlist', admin, (req, res) => {
+    res.render('admin/waitlist', { title: 'Waitlist', entries: q.waitlist.all(), signupOpen: settings.bool('parent_signup') });
+  });
+
+  // Invite: create the family's account with a temporary password to send them.
+  router.post('/admin/waitlist/:id/invite', admin, (req, res) => {
+    const entry = q.waitlistEntry.get(Number(req.params.id) || 0);
+    if (!entry) return res.redirect('/admin/waitlist');
+    if (accounts.conflict({ phone: entry.phone })) {
+      q.waitlistRemove.run(entry.id);
+      req.flash('success', `${entry.name} already has an account, so they were taken off the waitlist.`);
+      return res.redirect('/admin/waitlist');
+    }
+    const password = tempPassword();
+    const id = db.transaction(() => {
+      const created = accounts.create({ name: entry.name, phone: entry.phone, password, role: 'parent', mustChange: true, createdBy: req.user.id });
+      q.waitlistRemove.run(entry.id);
+      return created.id;
+    })();
+    credentials(req, res, accounts.get(id), password, 'Invite ready', '/admin/waitlist');
+  });
+
+  router.post('/admin/waitlist/:id/remove', admin, (req, res) => {
+    q.waitlistRemove.run(Number(req.params.id) || 0);
+    req.flash('success', 'Removed from the waitlist.');
+    res.redirect('/admin/waitlist');
   });
 
   // ---------- Account actions (any non-admin user) ----------

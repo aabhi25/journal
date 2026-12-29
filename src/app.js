@@ -68,7 +68,9 @@ function createApp({ dataDir, sessionSecret, secureCookies = false, loginAttempt
   app.use(mw.loadUser(db));
   const sidebarCounts = db.prepare(`SELECT
       (SELECT COUNT(*) FROM users WHERE role = 'parent') AS parents,
-      (SELECT COUNT(*) FROM users WHERE role = 'photographer') AS photographers`);
+      (SELECT COUNT(*) FROM users WHERE role = 'photographer') AS photographers,
+      (SELECT COUNT(*) FROM waitlist) AS waitlist,
+      (SELECT COUNT(*) FROM contact_messages WHERE status = 'new') AS messages`);
   app.use((req, res, next) => {
     if (req.user && req.user.role === 'admin' && !req.user.must_change_password) {
       res.locals.adminShell = true;
@@ -95,6 +97,7 @@ function createApp({ dataDir, sessionSecret, secureCookies = false, loginAttempt
   app.use(require('./routes/studio')(ctx));
   app.use(require('./routes/family')(ctx));
   app.use(require('./routes/journals')(ctx));
+  app.use(require('./routes/contact')(ctx));
 
   app.use((req, res) => {
     res.status(404).render('error', { title: 'Page not found', message: "We couldn't find that page." });

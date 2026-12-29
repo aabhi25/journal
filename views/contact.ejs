@@ -1,0 +1,62 @@
+<%- include('partials/head') %>
+<section class="contact">
+  <header class="contact-head">
+    <p class="lp-eyebrow">Contact us</p>
+    <h1>We’d love to hear from you.</h1>
+    <p class="muted">Questions, ideas, or something not working as it should? Send us a message and we’ll get back to you on your mobile number.</p>
+  </header>
+
+  <div class="contact-grid">
+    <aside class="contact-notes">
+      <div class="contact-note">
+        <span class="contact-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6.5A2.5 2.5 0 0 1 6.5 4h11A2.5 2.5 0 0 1 20 6.5v8a2.5 2.5 0 0 1-2.5 2.5H10l-4 3.5V17h0a2 2 0 0 1-2-2z"/></svg></span>
+        <div><strong>A real person reads every message</strong><p class="muted small">We usually reply within two working days, by call or WhatsApp.</p></div>
+      </div>
+      <div class="contact-note">
+        <span class="contact-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2.5"/><path d="M8.5 11V8a3.5 3.5 0 0 1 7 0v3"/></svg></span>
+        <div><strong>Forgot your password?</strong><p class="muted small">Your photographer can reset it straight away, or choose “Help with my account” below.</p></div>
+      </div>
+      <div class="contact-note">
+        <span class="contact-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8.5A2.5 2.5 0 0 1 6.5 6h2l1.5-2h4l1.5 2h2A2.5 2.5 0 0 1 20 8.5v8a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 16.5z"/><circle cx="12" cy="12.5" r="3.5"/></svg></span>
+        <div><strong>Are you a photographer?</strong><p class="muted small">Tell us about your studio and we’ll show you how families receive your photos.</p></div>
+      </div>
+    </aside>
+
+    <div class="contact-card">
+      <% if (sent) { %>
+        <div class="contact-sent">
+          <span class="invite-check" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span>
+          <h2>Thank you<%= sent.name ? ', ' + sent.name : '' %>.</h2>
+          <p class="muted">Your message is with us. We’ll get back to you soon on the mobile number you gave.</p>
+          <div class="contact-sent-actions">
+            <a class="btn" href="/">Back to Little Moments</a>
+            <a class="btn btn-ghost" href="/contact">Send another message</a>
+          </div>
+        </div>
+      <% } else { %>
+        <% if (error) { %><div class="flash flash-error"><%= error %></div><% } %>
+        <form method="post" action="/contact" class="form" data-contact-form>
+          <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+          <div class="row-2">
+            <label>Your name <input name="name" value="<%= form.name %>" autocomplete="name" maxlength="80" required></label>
+            <label>Mobile number <input type="tel" name="phone" value="<%= form.phone %>" autocomplete="tel" placeholder="e.g. 98765 43210" required></label>
+          </div>
+          <label>What is it about?
+            <select name="topic" required>
+              <option value="" <%= !form.topic ? 'selected' : '' %> disabled>Choose a topic</option>
+              <% Object.entries(topics).forEach(([key, label]) => { %><option value="<%= key %>" <%= form.topic === key ? 'selected' : '' %>><%= label %></option><% }) %>
+            </select>
+          </label>
+          <label>Your message
+            <textarea name="message" rows="6" maxlength="<%= maxMessage %>" placeholder="Tell us how we can help" required data-count-to="#contact-count"><%= form.message %></textarea>
+            <span class="opt contact-count" id="contact-count" aria-live="polite"><%= form.message.length %> / <%= maxMessage %></span>
+          </label>
+          <label class="hp" aria-hidden="true">Website <input name="website" tabindex="-1" autocomplete="off"></label>
+          <button class="btn btn-block">Send message</button>
+          <p class="muted small center">We only use your number to reply to this message.</p>
+        </form>
+      <% } %>
+    </div>
+  </div>
+</section>
+<%- include('partials/foot') %>

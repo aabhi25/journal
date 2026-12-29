@@ -106,6 +106,15 @@
     sync();
   }
 
+  // Character counters for long text boxes (Contact us).
+  $$('[data-count-to]').forEach((box) => {
+    const out = $(box.dataset.countTo);
+    if (!out) return;
+    const sync = () => { out.textContent = `${box.value.length} / ${box.maxLength}`; };
+    box.addEventListener('input', sync);
+    sync();
+  });
+
   // Admin AI settings: only show the key/model fields of the chosen provider.
   const aiSettings = $('[data-ai-settings]');
   if (aiSettings) {
@@ -286,8 +295,16 @@
       const ms = (parseFloat(getComputedStyle(leaf).transitionDuration) || 0) * 1000;
       setTimeout(done, Math.max(ms, TURN) + 400);
     };
+    const themeName = $('[data-fb-theme-name]');
+    const swatches = $$('[data-fb-swatch]');
     const updateUI = () => {
       dots.forEach((d, i) => { d.classList.toggle('on', i === spread); d.setAttribute('aria-current', String(i === spread)); });
+      const now = dots[spread];
+      if (now && themeName && themeName.textContent !== now.dataset.themeName) {
+        themeName.classList.add('swap');
+        setTimeout(() => { themeName.textContent = now.dataset.themeName; themeName.classList.remove('swap'); }, reduceMotion ? 0 : 220);
+        swatches.forEach((s) => s.classList.toggle('on', s.dataset.fbSwatch === now.dataset.theme));
+      }
       prevHit.disabled = spread === 0;
     };
     const go = (target) => {

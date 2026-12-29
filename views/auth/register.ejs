@@ -1,18 +1,43 @@
 <%- include('../partials/head') %>
+<% if (!signupOpen) { %>
+  <section class="invite">
+    <div class="invite-photos" aria-hidden="true">
+      <img src="/static/img/landing/t2.jpg" alt="">
+      <img src="/static/img/landing/smile.jpg" alt="">
+      <img src="/static/img/landing/t4.jpg" alt="">
+    </div>
+    <% if (locals.joined) { %>
+      <div class="invite-body invite-done">
+        <span class="invite-check" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span>
+        <h1>You’re on the list<%= joined.name ? ', ' + joined.name : '' %>.</h1>
+        <p class="muted">We’re welcoming new families a few at a time. When there’s a place for you, we’ll send an invite to <strong><%= formatPhone(joined.phone) %></strong>.</p>
+        <a class="btn btn-ghost" href="/">Back to Little Moments</a>
+      </div>
+    <% } else { %>
+      <div class="invite-body">
+        <span class="invite-badge"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2.5"/><path d="M8.5 11V8a3.5 3.5 0 0 1 7 0v3"/></svg>Invite only</span>
+        <h1>Little Moments is invite‑only, for now.</h1>
+        <p class="muted">We’re opening to new families a few at a time, so every family gets the care it deserves. Leave your mobile number and we’ll send you an invite as soon as there’s a place for you.</p>
+        <% if (error) { %><div class="flash flash-error"><%= error %></div><% } %>
+        <form method="post" action="/waitlist" class="form invite-form">
+          <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+          <label>Your name <input name="name" value="<%= form.name || '' %>" autocomplete="name" maxlength="80" required></label>
+          <label>Mobile number <input type="tel" name="phone" value="<%= form.phone || '' %>" autocomplete="tel" placeholder="e.g. 98765 43210" required></label>
+          <button class="btn btn-block">Join the waitlist</button>
+        </form>
+        <p class="muted small invite-foot">Already invited? Your photographer gave you a mobile number and password. <a href="/login">Sign in</a></p>
+      </div>
+    <% } %>
+  </section>
+<% } else { %>
 <section class="auth-card">
-  <% if (!signupOpen) { %>
-    <h1>Accounts are by invitation</h1>
-    <p class="muted">Your photographer will set up your family account and give you a mobile number and password to sign in with.</p>
-    <p><a class="btn btn-block" href="/login">Sign in</a></p>
-  <% } else { %>
     <h1>Create your family account</h1>
-    <p class="muted">Use the same mobile number or e-mail you gave your photographer, and any photos they've shared will be waiting for you.</p>
+    <p class="muted">Use the same mobile number you gave your photographer, and any photos they’ve shared will be waiting for you.</p>
     <% if (error) { %><div class="flash flash-error"><%= error %></div><% } %>
     <form method="post" action="/register" class="form">
       <input type="hidden" name="_csrf" value="<%= csrfToken %>">
       <label>Your name <input name="name" value="<%= form.name || '' %>" autocomplete="name" maxlength="80" required></label>
-      <label>Mobile number <input type="tel" name="phone" value="<%= form.phone || '' %>" autocomplete="tel" placeholder="e.g. 98765 43210"></label>
-      <label>E-mail <span class="opt">optional if you gave a mobile number</span><input type="email" name="email" value="<%= form.email || '' %>" autocomplete="email"></label>
+      <label>Mobile number <span class="opt">you’ll sign in with this</span><input type="tel" name="phone" value="<%= form.phone || '' %>" autocomplete="tel" placeholder="e.g. 98765 43210" required></label>
       <div class="row-2">
         <label>Password <input type="password" name="password" autocomplete="new-password" minlength="8" required></label>
         <label>Confirm password <input type="password" name="password_confirm" autocomplete="new-password" minlength="8" required></label>
@@ -20,6 +45,6 @@
       <button class="btn btn-block">Create account</button>
     </form>
     <p class="muted small center">Already have an account? <a href="/login">Sign in</a></p>
-  <% } %>
 </section>
+<% } %>
 <%- include('../partials/foot') %>

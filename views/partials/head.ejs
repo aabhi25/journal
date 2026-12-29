@@ -24,12 +24,16 @@
     cloud: '<path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9z"/>',
     disk: '<ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14a9 3 0 0 0 18 0V5"/><path d="M3 12a9 3 0 0 0 18 0"/>',
     menu: '<path d="M4 6h16M4 12h16M4 18h16"/>',
+    clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+    inbox: '<path d="M4 13.5 6.2 6.3A2 2 0 0 1 8.1 5h7.8a2 2 0 0 1 1.9 1.3L20 13.5V18a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 18z"/><path d="M4 13.5h4.5l1.5 2h4l1.5-2H20"/>',
     close: '<path d="M18 6 6 18M6 6l12 12"/>',
   };
   const svg = (name) => '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">' + icon[name] + '</svg>';
   const items = [
     { href: '/admin', label: 'Photographers', icon: 'camera', count: sidebar.counts.photographers, active: cur === '/admin' || cur.startsWith('/admin/photographers') },
     { href: '/admin/parents', label: 'Parents', icon: 'users', count: sidebar.counts.parents, active: cur.startsWith('/admin/parents') },
+    { href: '/admin/waitlist', label: 'Waitlist', icon: 'clock', count: sidebar.counts.waitlist, active: cur.startsWith('/admin/waitlist') },
+    { href: '/admin/messages', label: 'Messages', icon: 'inbox', count: sidebar.counts.messages, active: cur.startsWith('/admin/messages') },
   ];
 %>
 <div class="mobile-bar">
@@ -101,6 +105,8 @@
         <% } else { %>
           <a href="/admin" class="<%= cur === '/admin' ? 'active' : '' %>">Photographers</a>
           <a href="/admin/parents" class="<%= cur.startsWith('/admin/parents') ? 'active' : '' %>">Parents</a>
+          <a href="/admin/waitlist" class="<%= cur.startsWith('/admin/waitlist') ? 'active' : '' %>">Waitlist</a>
+          <a href="/admin/messages" class="<%= cur.startsWith('/admin/messages') ? 'active' : '' %>">Messages</a>
           <a href="/admin/settings" class="<%= cur.startsWith('/admin/settings') ? 'active' : '' %>">Settings</a>
         <% } %>
       </nav>
@@ -111,7 +117,7 @@
     <% } else { %>
       <div class="account">
         <a href="/login">Sign in</a>
-        <% if (locals.signupOpen) { %><a class="btn btn-small" href="/register">Create account</a><% } %>
+        <a class="btn btn-small" href="/register">Create account</a>
       </div>
     <% } %>
   </div>

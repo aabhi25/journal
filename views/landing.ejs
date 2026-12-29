@@ -1,13 +1,15 @@
 <%
-  // The demo book on the homepage: each spread is a story page (left) and a photo (right).
+  // The demo book on the homepage: each spread is a story page (left) and a photo (right),
+  // shown in one of the book themes families can choose from.
   const spreads = [
-    { title: true, photo: 'newborn', caption: 'Hello, world', date: 'March 2' },
-    { age: '3 months', heading: 'The first smile', story: 'It arrived on a sleepy Sunday morning, and suddenly nobody could stop smiling back.', date: 'June 14', photo: 'smile' },
-    { age: '5 months', heading: 'Splash!', story: 'Bath time became everyone’s favourite hour of the day. Mostly for the bubbles.', date: 'August 9', photo: 'bath' },
-    { age: '7 months', heading: 'Sitting up', story: 'Steady, proud and very pleased with it all. The world looks different from up here.', date: 'October 2', photo: 'sitting' },
-    { age: '11 months', heading: 'First steps', story: 'Three wobbly steps across the sand, one hand held tight. Then a fourth, all alone.', date: 'February 3', photo: 'steps' },
-    { age: '1 year', heading: 'Happy birthday', story: 'One candle, one very messy cake, and a year we will never forget.', date: 'March 2', photo: 'birthday' },
+    { title: true, photo: 'newborn', caption: 'Hello, world', date: 'March 2', theme: 'classic' },
+    { age: '3 months', heading: 'The first smile', story: 'It arrived on a sleepy Sunday morning, and suddenly nobody could stop smiling back.', date: 'June 14', photo: 'smile', theme: 'blush' },
+    { age: '5 months', heading: 'Splash!', story: 'Bath time became everyone’s favourite hour of the day. Mostly for the bubbles.', date: 'August 9', photo: 'bath', theme: 'sky' },
+    { age: '7 months', heading: 'Sitting up', story: 'Steady, proud and very pleased with it all. The world looks different from up here.', date: 'October 2', photo: 'sitting', theme: 'sage' },
+    { age: '11 months', heading: 'First steps', story: 'Three wobbly steps across the sand, one hand held tight. Then a fourth, all alone.', date: 'February 3', photo: 'steps', theme: 'classic' },
+    { age: '1 year', heading: 'Happy birthday', story: 'One candle, one very messy cake, and a year we will never forget.', date: 'March 2', photo: 'birthday', theme: 'blush' },
   ];
+  const themeOf = (i) => 'theme-' + spreads[Math.floor(i / 2)].theme;
   // Flatten into pages: P0 story, P1 photo, P2 story, P3 photo, ...
   const pages = [];
   spreads.forEach((s) => { pages.push({ kind: s.title ? 'title' : 'story', s }); pages.push({ kind: 'photo', s }); });
@@ -31,30 +33,32 @@
   <h1 class="lp-title rise rise-2">Every little moment.<br><span>Beautifully kept.</span></h1>
   <p class="lp-lead rise rise-3">Every photo of your children, in one beautiful place. Keep them by child, and let Little Moments turn them into memory books, written for you.</p>
   <div class="lp-cta rise rise-4">
-    <% if (signupOpen) { %>
-      <a class="btn btn-lg" href="/register">Create your family account</a>
-      <a class="lp-link" href="/login">Sign in <span aria-hidden="true">›</span></a>
-    <% } else { %>
-      <a class="btn btn-lg" href="/login">Sign in</a>
-    <% } %>
+    <a class="btn btn-lg" href="/register"><%= signupOpen ? 'Create your family account' : 'Request an invite' %></a>
+    <a class="lp-link" href="/login">Sign in <span aria-hidden="true">›</span></a>
   </div>
 
   <div class="fb-stage rise rise-5">
     <div class="flipbook" data-flipbook aria-roledescription="carousel" aria-label="An example memory book: Maya’s first year">
-      <div class="fb-page fb-left"><div class="fb-face fb-face-left"><%- renderPage(pages[0], 0) %></div></div>
-      <div class="fb-page fb-right"><div class="fb-face fb-face-right"><%- renderPage(pages[pages.length - 1], pages.length - 1) %></div></div>
+      <div class="fb-page fb-left"><div class="fb-face fb-face-left <%= themeOf(0) %>"><%- renderPage(pages[0], 0) %></div></div>
+      <div class="fb-page fb-right"><div class="fb-face fb-face-right <%= themeOf(pages.length - 1) %>"><%- renderPage(pages[pages.length - 1], pages.length - 1) %></div></div>
       <% for (let k = 0; k < leaves; k++) { %>
         <div class="fb-leaf" data-leaf="<%= k %>" style="z-index: <%= leaves - k + 1 %>">
-          <div class="fb-face fb-face-right fb-front"><%- renderPage(pages[2 * k + 1], 2 * k + 1) %></div>
-          <div class="fb-face fb-face-left fb-back"><%- renderPage(pages[2 * k + 2], 2 * k + 2) %></div>
+          <div class="fb-face fb-face-right fb-front <%= themeOf(2 * k + 1) %>"><%- renderPage(pages[2 * k + 1], 2 * k + 1) %></div>
+          <div class="fb-face fb-face-left fb-back <%= themeOf(2 * k + 2) %>"><%- renderPage(pages[2 * k + 2], 2 * k + 2) %></div>
         </div>
       <% } %>
       <button type="button" class="fb-hit fb-hit-prev" data-fb-prev aria-label="Previous page" hidden></button>
       <button type="button" class="fb-hit fb-hit-next" data-fb-next aria-label="Next page" hidden></button>
     </div>
+    <p class="fb-theme" aria-live="polite">
+      <span class="fb-theme-swatches" aria-hidden="true">
+        <% Object.keys(THEMES).forEach((key) => { %><span class="fb-swatch theme-<%= key %><%= key === spreads[0].theme ? ' on' : '' %>" data-fb-swatch="<%= key %>"></span><% }) %>
+      </span>
+      <span class="fb-theme-label">Theme: <strong data-fb-theme-name><%= THEMES[spreads[0].theme] %></strong></span>
+    </p>
     <div class="fb-controls" data-fb-controls hidden>
       <div class="fb-dots">
-        <% spreads.forEach((s, i) => { %><button type="button" class="fb-dot<%= i === 0 ? ' on' : '' %>" data-fb-go="<%= i %>" aria-label="<%= s.title ? 'Cover' : s.heading %>"></button><% }) %>
+        <% spreads.forEach((s, i) => { %><button type="button" class="fb-dot<%= i === 0 ? ' on' : '' %>" data-fb-go="<%= i %>" data-theme="<%= s.theme %>" data-theme-name="<%= THEMES[s.theme] %>" aria-label="<%= (s.title ? 'Cover' : s.heading) + ', ' + THEMES[s.theme] + ' theme' %>"></button><% }) %>
       </div>
       <button type="button" class="fb-play" data-fb-play aria-label="Pause">
         <svg class="i-pause" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14M16 5v14"/></svg>
@@ -158,12 +162,8 @@
   <h2 class="lp-h2">Start your family’s journal.</h2>
   <p class="lp-body lp-center">Your first memory book is only a few photos away.</p>
   <div class="lp-cta">
-    <% if (signupOpen) { %>
-      <a class="btn btn-lg" href="/register">Create your family account</a>
-      <a class="lp-link" href="/login">Sign in <span aria-hidden="true">›</span></a>
-    <% } else { %>
-      <a class="btn btn-lg" href="/login">Sign in</a>
-    <% } %>
+    <a class="btn btn-lg" href="/register"><%= signupOpen ? 'Create your family account' : 'Request an invite' %></a>
+    <a class="lp-link" href="/login">Sign in <span aria-hidden="true">›</span></a>
   </div>
   <p class="lp-credit">Photography from <a href="https://unsplash.com" rel="noopener">Unsplash</a>.</p>
 </section>

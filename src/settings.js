@@ -3,7 +3,7 @@
 const crypto = require('crypto');
 
 const DEFAULTS = {
-  parent_signup: '1',          // parents may create their own accounts
+  parent_signup: '0',          // parents may create their own accounts (off = invite only, with a waitlist)
   country_code: '91',          // added to 10-digit mobile numbers typed without one
   storage_driver: 'local',     // 'local' or 'r2'
   r2_account_id: '',

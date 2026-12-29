@@ -1,0 +1,31 @@
+<%- include('../partials/head') %>
+<div class="page-head">
+  <div>
+    <h1>Waitlist</h1>
+    <p class="muted">Families who asked for an invite from the “Create account” page, oldest first. <strong>Invite</strong> creates their account with a temporary password for you to send them.</p>
+  </div>
+</div>
+<% if (signupOpen) { %>
+  <div class="flash">Self sign-up is currently on, so new families can create accounts themselves. Turn it off in <a href="/admin/settings">Settings → Accounts</a> to be invite-only.</div>
+<% } %>
+<% if (!entries.length) { %><div class="empty"><p>No one is waiting right now. New requests will appear here.</p></div><% } %>
+<div class="client-list">
+  <% entries.forEach(function (e, i) { %>
+    <div class="client user-row">
+      <span class="avatar"><%= e.name.charAt(0).toUpperCase() %></span>
+      <span class="client-info">
+        <strong><%= e.name %></strong>
+        <span class="muted small"><%= formatPhone(e.phone) %> · asked <%= formatDate(e.created_at, 'short') %></span>
+      </span>
+      <span class="row-actions">
+        <form method="post" action="/admin/waitlist/<%= e.id %>/invite" data-confirm="Create an account for <%= e.name %>? You'll get a temporary password to send them.">
+          <input type="hidden" name="_csrf" value="<%= csrfToken %>"><button class="btn btn-small">Invite</button>
+        </form>
+        <form method="post" action="/admin/waitlist/<%= e.id %>/remove" data-confirm="Remove <%= e.name %> from the waitlist?">
+          <input type="hidden" name="_csrf" value="<%= csrfToken %>"><button class="btn btn-small btn-danger-ghost">Remove</button>
+        </form>
+      </span>
+    </div>
+  <% }) %>
+</div>
+<%- include('../partials/foot') %>

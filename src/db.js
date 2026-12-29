@@ -143,6 +143,36 @@ const MIGRATIONS = [
       ALTER TABLE users_new RENAME TO users;
     `);
   },
+  // 4: invite-only. Families who want in leave their mobile number on a waitlist,
+  //    and self sign-up is switched off (the superadmin can turn it back on).
+  (db) => {
+    db.exec(`
+      CREATE TABLE waitlist (
+        id         INTEGER PRIMARY KEY,
+        name       TEXT    NOT NULL,
+        phone      TEXT    NOT NULL UNIQUE,
+        created_at TEXT    NOT NULL DEFAULT (datetime('now'))
+      );
+      INSERT INTO settings (key, value) VALUES ('parent_signup', '0')
+        ON CONFLICT(key) DO UPDATE SET value = '0';
+    `);
+  },
+  // 5: messages sent through the Contact us page (kept here, never e-mailed).
+  (db) => {
+    db.exec(`
+      CREATE TABLE contact_messages (
+        id         INTEGER PRIMARY KEY,
+        name       TEXT    NOT NULL,
+        phone      TEXT    NOT NULL,
+        topic      TEXT    NOT NULL,
+        message    TEXT    NOT NULL,
+        user_id    INTEGER REFERENCES users(id) ON DELETE SET NULL,
+        status     TEXT    NOT NULL DEFAULT 'new' CHECK (status IN ('new', 'done')),
+        created_at TEXT    NOT NULL DEFAULT (datetime('now'))
+      );
+      CREATE INDEX contact_messages_status ON contact_messages (status, created_at);
+    `);
+  },
 ];
 
 function migrate(db) {
