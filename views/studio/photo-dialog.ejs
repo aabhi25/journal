@@ -1,0 +1,37 @@
+<% const ed = editing || {}; %>
+<dialog class="dialog photo-dialog" id="edit-photo" aria-labelledby="edit-photo-title"<%= editing ? ' data-open-on-load' : '' %>>
+  <div class="dialog-head">
+    <h2 id="edit-photo-title">Edit photo</h2>
+    <button type="button" class="dialog-x" data-close-dialog aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+  </div>
+  <div class="photo-dialog-body">
+    <img class="photo-dialog-img" data-edit-img src="<%= editing ? `/media/${ed.id}/thumb` : '' %>" alt="">
+    <form method="post" action="/studio/photos/<%= ed.id || '' %>" class="form" data-edit-form>
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <input type="hidden" name="back" value="<%= back %>">
+      <label>Caption <span class="opt">optional, shown to the family</span><input name="caption" value="<%= ed.caption || '' %>" maxlength="500" placeholder="e.g. First smile"></label>
+      <div class="row-2">
+        <% if (children.length) { %>
+          <label>Child
+            <select name="child_id">
+              <option value="">Not tagged</option>
+              <% children.forEach(function (c) { %><option value="<%= c.id %>" <%= ed.child_id === c.id ? 'selected' : '' %>><%= c.name %></option><% }) %>
+            </select>
+          </label>
+        <% } %>
+        <label>Date taken <input type="date" name="taken_on" value="<%= ed.taken_on || '' %>"></label>
+      </div>
+      <label>Family <span class="opt">mobile number or e-mail; change it to move the photo to another family</span><input name="deliver_to" value="<%= formatPhone(ed.assigned_to || locals.identifier || locals.family || '') %>" required></label>
+      <div class="dialog-actions photo-dialog-actions">
+        <button type="submit" class="btn btn-danger-ghost" form="delete-photo-form">Delete photo</button>
+        <span class="spacer"></span>
+        <button type="button" class="btn btn-ghost" data-close-dialog>Cancel</button>
+        <button class="btn">Save changes</button>
+      </div>
+    </form>
+    <form method="post" action="/studio/photos/<%= ed.id || '' %>/delete" id="delete-photo-form" data-delete-form data-confirm="Delete this photo? The family will no longer see it. This can’t be undone.">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <input type="hidden" name="back" value="<%= back %>">
+    </form>
+  </div>
+</dialog>

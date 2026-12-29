@@ -602,6 +602,7 @@
     galleries.forEach((gallery) => gallery.addEventListener('click', (e) => {
       const link = e.target.closest('[data-full]');
       if (!link || e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
+      if (gallery.closest('.is-selecting')) return; // choosing photos, not viewing them
       e.preventDefault();
       items = $$('[data-full]', gallery);
       document.documentElement.classList.add('lb-open');
@@ -835,6 +836,78 @@
       photoDialog.showModal();
       form.elements.caption.focus();
     }));
+  }
+
+  // ----- Album: select several photos, then tag who is in them or delete them -----
+  const picker = $('[data-photo-select]');
+  if (picker) {
+    const boxes = $$('.tile-check', picker);
+    const bar = $('[data-select-bar]', picker);
+    const countEl = $('[data-select-count]', picker);
+    const tagSelect = $('[data-tag-select]', picker);
+    const newChild = $('[data-new-child]', picker);
+    const startBtn = $('[data-select-start]', picker);
+    const allBtn = $('[data-select-all]', picker);
+    const doneBtn = $('[data-select-done]', picker);
+    const hint = $('[data-select-hint]', picker);
+    const update = () => {
+      const n = boxes.filter((b) => b.checked).length;
+      countEl.textContent = n ? `${n} photo${n === 1 ? '' : 's'} selected` : 'No photos selected';
+      $$('[data-needs-selection]', picker).forEach((b) => { b.disabled = n === 0; });
+      boxes.forEach((b) => b.closest('.album-tile').classList.toggle('is-picked', b.checked));
+      allBtn.textContent = n === boxes.length ? 'Clear selection' : 'Select all';
+    };
+    const setMode = (on) => {
+      picker.classList.toggle('is-selecting', on);
+      bar.hidden = !on;
+      hint.hidden = !on;
+      startBtn.hidden = on;
+      allBtn.hidden = !on;
+      doneBtn.hidden = !on;
+      if (!on) boxes.forEach((b) => { b.checked = false; });
+      update();
+    };
+    startBtn.addEventListener('click', () => setMode(true));
+    doneBtn.addEventListener('click', () => setMode(false));
+    allBtn.addEventListener('click', () => {
+      const all = boxes.every((b) => b.checked);
+      boxes.forEach((b) => { b.checked = !all; });
+      update();
+    });
+    // While selecting, a click anywhere on a photo picks it.
+    $('.album-grid', picker).addEventListener('click', (e) => {
+      if (!picker.classList.contains('is-selecting')) return;
+      const tile = e.target.closest('.album-tile');
+      if (!tile) return;
+      const box = $('.tile-check', tile);
+      if (e.target !== box) { e.preventDefault(); box.checked = !box.checked; }
+      update();
+    });
+    if (tagSelect) {
+      tagSelect.addEventListener('change', () => {
+        const adding = tagSelect.value === '__new';
+        newChild.hidden = !adding;
+        newChild.required = adding;
+        if (adding) newChild.focus();
+      });
+    }
+    // Deleting asks first, in the app's own pop-up.
+    picker.addEventListener('submit', (e) => {
+      if (picker.dataset.confirmed) { delete picker.dataset.confirmed; return; }
+      const submitter = e.submitter;
+      if (!submitter || submitter.value !== 'delete') return;
+      e.preventDefault();
+      const n = boxes.filter((b) => b.checked).length;
+      showPopup({
+        message: `Delete ${n} photo${n === 1 ? '' : 's'}? The family will no longer see ${n === 1 ? 'it' : 'them'}. This can’t be undone.`,
+        ok: `Delete ${n === 1 ? 'photo' : `${n} photos`}`, danger: true,
+      }).then((yes) => {
+        if (!yes) return;
+        picker.dataset.confirmed = '1';
+        picker.requestSubmit(submitter);
+      });
+    });
+    update();
   }
 
   // ----- Landing: the memory book turns its own pages -----

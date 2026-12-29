@@ -205,6 +205,14 @@ const MIGRATIONS = [
       CREATE UNIQUE INDEX idx_photos_upload_key ON photos (album_id, upload_key) WHERE upload_key IS NOT NULL;
     `);
   },
+  // 9: the album's name was copied into every photo's caption. It belongs to the album only.
+  (db) => {
+    db.exec(`
+      UPDATE photos SET caption = ''
+      WHERE album_id IS NOT NULL AND caption <> ''
+        AND EXISTS (SELECT 1 FROM albums a WHERE a.id = photos.album_id AND (photos.caption = a.title OR photos.caption = a.caption));
+    `);
+  },
 ];
 
 function migrate(db) {

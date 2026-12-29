@@ -19,6 +19,7 @@ module.exports = function studioRoutes(ctx) {
   const q = {
     childrenOf: db.prepare('SELECT id, name, birthdate FROM children WHERE parent_id = ? ORDER BY birthdate, name'),
     childOf: db.prepare('SELECT id FROM children WHERE id = ? AND parent_id = ?'),
+    tagPhoto: db.prepare('UPDATE photos SET child_id = ? WHERE id = ? AND uploaded_by = ?'),
     addChild: db.prepare('INSERT INTO children (parent_id, name) VALUES (?, ?)'),
     deliveries: db.prepare(`
       SELECT p.assigned_to AS identifier, MAX(u.name) AS parent_name, MAX(p.parent_id) AS parent_id,
@@ -257,7 +258,7 @@ module.exports = function studioRoutes(ctx) {
         parentId: client.parent && client.parent.id,
         assignedTo: client.assignedTo,
         childId,
-        caption,
+        caption: '',
         takenOn: cleanDate(req.body.taken_on),
       });
       const summary = uploadSummary(result);
@@ -332,7 +333,7 @@ module.exports = function studioRoutes(ctx) {
           parentId: client.parent && client.parent.id,
           assignedTo: client.assignedTo,
           childId,
-          caption: album.caption,
+          caption: '',
           takenOn: album.taken_on,
           albumId: album.id,
           uploadKey: key,
@@ -381,6 +382,7 @@ module.exports = function studioRoutes(ctx) {
     if (!album) return next();
     const parent = album.parent_id ? accounts.get(album.parent_id) : null;
     const family = album.family || album.assigned_to;
+    const photos = q.albumPhotos.all(album.id, req.user.id);
     res.render('studio/album', {
       title: album.title,
       album,
@@ -389,7 +391,10 @@ module.exports = function studioRoutes(ctx) {
       parent,
       createdByMe: Boolean(parent && parent.created_by === req.user.id),
       whatsapp: whatsappLink(req, album, family, parent),
-      photos: q.albumPhotos.all(album.id, req.user.id),
+      photos,
+      children: parent ? q.childrenOf.all(parent.id) : [],
+      editing: photos.find((p) => p.id === Number(req.query.edit)) || null,
+      back: `/studio/albums/${album.id}`,
     });
   });
 
@@ -413,6 +418,52 @@ module.exports = function studioRoutes(ctx) {
       // ?edit=<id> opens the Edit photo pop-up on load (the link behind the Edit button when scripts are off).
       editing: photos.find((p) => p.id === Number(req.query.edit)) || null,
     });
+  });
+
+  // Where to return after editing: only one of this photographer's album pages.
+  const backTo = (v) => (/^\/studio\/albums\/\d+$/.test(String(v || '')) ? String(v) : null);
+  const albumOrList = (back, userId) => {
+    const album = q.album.get(Number(back.split('/').pop()), userId);
+    return album && album.photo_count ? back : '/studio/albums';
+  };
+
+  // Several photos at once: tag who is in them, or delete them.
+  router.post('/studio/photos/bulk', photographer, (req, res) => {
+    const back = backTo(req.body.back);
+    const ids = [].concat(req.body.ids || []).map(Number).filter((n) => Number.isInteger(n) && n > 0).slice(0, 5000);
+    const photos = ids.map((id) => q.myPhoto.get(id, req.user.id)).filter(Boolean);
+    const done = (type, message) => { req.flash(type, message); res.redirect(back ? albumOrList(back, req.user.id) : '/studio'); };
+    if (!photos.length) return done('error', 'Select one or more photos first.');
+    const n = photos.length;
+    const count = `${n} photo${n === 1 ? '' : 's'}`;
+
+    if (req.body.action === 'delete') {
+      db.transaction(() => photos.forEach((p) => q.deletePhoto.run(p.id)))();
+      photos.forEach((p) => storage.remove(p));
+      return done('success', `${count} deleted.`);
+    }
+    if (req.body.action !== 'tag') return done('error', 'Choose what to do with the selected photos.');
+
+    const parentIds = [...new Set(photos.map((p) => p.parent_id))];
+    if (parentIds.length !== 1 || !parentIds[0]) {
+      return done('error', 'Children can only be tagged once the family has an account, and for one family at a time.');
+    }
+    const parent = accounts.get(parentIds[0]);
+    let childId = null;
+    let childName = '';
+    if (req.body.child_id === '__new') {
+      childName = str(req.body.new_child, 80);
+      if (!childName) return done('error', 'Type the child’s name to add them.');
+      if (!parent || parent.created_by !== req.user.id) return done('error', 'Only the family can add children to their account.');
+      childId = Number(q.addChild.run(parent.id, childName).lastInsertRowid);
+    } else if (req.body.child_id) {
+      const child = q.childrenOf.all(parent.id).find((c) => c.id === Number(req.body.child_id));
+      if (!child) return done('error', 'That child isn’t part of this family.');
+      childId = child.id;
+      childName = child.name;
+    }
+    db.transaction(() => photos.forEach((p) => q.tagPhoto.run(childId, p.id, req.user.id)))();
+    done('success', childId ? `${count} tagged as ${childName}.` : `${count} no longer tagged.`);
   });
 
   router.post('/studio/photos/:id', photographer, (req, res, next) => {
@@ -441,7 +492,8 @@ module.exports = function studioRoutes(ctx) {
       });
     })();
     req.flash('success', moved ? `Photo moved to ${client.parent ? client.parent.name : client.assignedTo}.` : 'Photo updated.');
-    res.redirect(`${clientUrl(client.assignedTo)}${moved ? '' : `#photo-${photo.id}`}`);
+    const fromAlbum = !moved && backTo(req.body.back);
+    res.redirect(fromAlbum ? `${fromAlbum}#photo-${photo.id}` : `${clientUrl(client.assignedTo)}${moved ? '' : `#photo-${photo.id}`}`);
   });
 
   router.post('/studio/photos/:id/delete', photographer, (req, res, next) => {
@@ -450,6 +502,8 @@ module.exports = function studioRoutes(ctx) {
     q.deletePhoto.run(photo.id);
     storage.remove(photo);
     req.flash('success', 'Photo deleted.');
+    const album = backTo(req.body.back);
+    if (album) return res.redirect(albumOrList(album, req.user.id));
     const remaining = q.clientPhotos.all(req.user.id, photo.assigned_to).length;
     const parent = photo.parent_id && accounts.get(photo.parent_id);
     res.redirect(remaining || (parent && parent.created_by === req.user.id) ? clientUrl(photo.assigned_to) : '/studio');

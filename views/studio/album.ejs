@@ -47,13 +47,55 @@
   <% } %>
 </section>
 
-<div class="section-head">
-  <h2>Photos in this album</h2>
-  <a href="/studio/clients/<%= encodeURIComponent(family) %>">Edit photos</a>
-</div>
-<div class="album-grid" data-lightbox>
-  <% photos.forEach(function (p) { %>
-    <a href="/media/<%= p.id %>/display" target="_blank" rel="noopener" data-full="/media/<%= p.id %>/display" data-download="/media/<%= p.id %>/original?download=1" data-caption="<%= p.caption || '' %>"><img src="/media/<%= p.id %>/thumb" alt="<%= p.caption || 'Photo' %>" loading="lazy"></a>
-  <% }) %>
-</div>
+<form method="post" action="/studio/photos/bulk" class="album-photos" data-photo-select>
+  <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+  <input type="hidden" name="back" value="<%= back %>">
+  <div class="section-head">
+    <h2>Photos in this album <span class="muted count-note"><%= photos.length %></span></h2>
+    <div class="select-tools">
+      <button type="button" class="btn btn-ghost btn-small" data-select-start>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M8.5 12.2l2.4 2.4 4.6-5"/></svg>Select photos
+      </button>
+      <button type="button" class="btn btn-ghost btn-small" data-select-all hidden>Select all</button>
+      <button type="button" class="btn btn-small" data-select-done hidden>Done</button>
+    </div>
+  </div>
+  <p class="select-hint muted small" data-select-hint hidden>Click photos to select them, then tag who’s in them, or delete them.</p>
+
+  <div class="album-grid" data-lightbox>
+    <% photos.forEach(function (p) { %>
+      <div class="album-tile" id="photo-<%= p.id %>">
+        <input type="checkbox" class="tile-check" name="ids" value="<%= p.id %>" aria-label="Select photo<%= p.child_name ? ' of ' + p.child_name : '' %>">
+        <a class="tile-photo" href="/media/<%= p.id %>/display" target="_blank" rel="noopener" data-full="/media/<%= p.id %>/display" data-download="/media/<%= p.id %>/original?download=1" data-caption="<%= p.caption || '' %>"><img src="/media/<%= p.id %>/thumb" alt="<%= p.caption || 'Photo' %>" loading="lazy"></a>
+        <% if (p.child_name) { %><span class="tile-tag"><%= p.child_name %></span><% } %>
+        <a class="tile-edit" href="?edit=<%= p.id %>#photo-<%= p.id %>" data-edit-photo title="Edit photo" aria-label="Edit photo"
+           data-id="<%= p.id %>" data-caption="<%= p.caption || '' %>" data-child="<%= p.child_id || '' %>"
+           data-taken="<%= p.taken_on || '' %>" data-deliver="<%= formatPhone(p.assigned_to) %>">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg>
+        </a>
+      </div>
+    <% }) %>
+  </div>
+
+  <div class="select-bar" data-select-bar hidden>
+    <strong class="select-count" data-select-count>No photos selected</strong>
+    <% if (parent) { %>
+      <label class="select-tag">
+        <span>Who’s in them?</span>
+        <select name="child_id" data-tag-select>
+          <option value="">Not tagged</option>
+          <% children.forEach(function (c) { %><option value="<%= c.id %>"><%= c.name %></option><% }) %>
+          <% if (createdByMe) { %><option value="__new">+ Add a child…</option><% } %>
+        </select>
+      </label>
+      <input name="new_child" class="select-new" placeholder="Child’s name" maxlength="80" data-new-child hidden>
+      <button class="btn btn-small" name="action" value="tag" data-needs-selection>Tag photos</button>
+    <% } else { %>
+      <span class="muted small">Create their account to tag children.</span>
+    <% } %>
+    <button class="btn btn-danger-ghost btn-small" name="action" value="delete" data-needs-selection>Delete</button>
+  </div>
+</form>
+
+<%- include('photo-dialog', { back }) %>
 <%- include('../partials/foot') %>

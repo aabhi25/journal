@@ -360,7 +360,7 @@ test('background upload: album first, then any number of photos one at a time, r
   assert.equal((await sendOne('y:a.jpg', files[1], 'wrong-token')).status, 403);
 
   const row = ctx.db.prepare('SELECT COUNT(*) n, MIN(child_id) child, MIN(caption) caption FROM photos WHERE album_id = ?').get(album.id);
-  assert.deepEqual(row, { n: 35, child: kid.id, caption: 'Birthday party' });
+  assert.deepEqual(row, { n: 35, child: kid.id, caption: '' }, 'the album name stays on the album, not on each photo');
 
   const done = JSON.parse((await studio.post(album.doneUrl, { failed: '1' })).text);
   assert.equal(done.next, `/studio/albums/${album.id}`);
@@ -381,6 +381,59 @@ test('background upload: album first, then any number of photos one at a time, r
   const gone = JSON.parse((await studio.post(empty.doneUrl, {})).text);
   assert.match(gone.next, /^\/studio\/upload/);
   assert.equal(ctx.db.prepare('SELECT COUNT(*) n FROM albums WHERE id = ?').get(empty.id).n, 0);
+});
+
+test('album page: edit in place, tag several photos at once, add a child, delete several', async () => {
+  const studio = await staff('photographer');
+  const mobile = uniquePhone();
+  await studio.get('/studio');
+  await studio.post('/studio/families', { name: 'Isha', phone: mobile, children: 'Ria' });
+  await studio.get('/studio/upload');
+  const up = await studio.upload('/studio/upload', { client: mobile, caption: 'Newborn shoot' }, [photo('1.jpg'), photo('2.jpg'), photo('3.jpg'), photo('4.jpg')]);
+  const albumUrl = up.location;
+  const page = await studio.get(albumUrl);
+  assert.match(page.text, /Select photos/);
+  assert.match(page.text, /id="edit-photo"/, 'the Edit photo pop-up is on the album page');
+  assert.doesNotMatch(page.text, />Edit photos</);
+  const ids = [...page.text.matchAll(/name="ids" value="(\d+)"/g)].map((m) => m[1]);
+  assert.equal(ids.length, 4);
+  assert.equal(ctx.db.prepare(`SELECT COUNT(*) n FROM photos WHERE id IN (${ids.join(',')}) AND caption = ''`).get().n, 4, 'album name is not copied into captions');
+  const ria = ctx.db.prepare("SELECT id FROM children WHERE name = 'Ria' ORDER BY id DESC").get().id;
+
+  const bulk = (fields, list) => {
+    const params = new URLSearchParams();
+    list.forEach((id) => params.append('ids', id));
+    params.set('back', albumUrl);
+    return studio.req('POST', '/studio/photos/bulk', { params, form: fields });
+  };
+  const tagged = await bulk({ action: 'tag', child_id: String(ria) }, ids.slice(0, 3));
+  assert.equal(tagged.location, albumUrl);
+  assert.match((await studio.get(albumUrl)).text, /3 photos tagged as Ria\./);
+  const childOf = (id) => ctx.db.prepare('SELECT child_id FROM photos WHERE id = ?').get(id).child_id;
+  assert.deepEqual(ids.map(childOf), [ria, ria, ria, null]);
+
+  await bulk({ action: 'tag', child_id: '__new', new_child: 'Veer' }, [ids[3]]);
+  const veer = ctx.db.prepare("SELECT id FROM children WHERE name = 'Veer'").get();
+  assert.ok(veer, 'a new child can be added while tagging');
+  assert.equal(childOf(ids[3]), veer.id);
+
+  // Editing one photo from the album returns to the album.
+  const edited = await studio.post(`/studio/photos/${ids[0]}`, { caption: 'Tiny toes', child_id: String(ria), deliver_to: mobile, back: albumUrl });
+  assert.equal(edited.location, `${albumUrl}#photo-${ids[0]}`);
+
+  // Another photographer's selection does nothing.
+  const other = await staff('photographer');
+  await other.get('/studio');
+  const params = new URLSearchParams();
+  params.append('ids', ids[1]);
+  await other.req('POST', '/studio/photos/bulk', { params, form: { action: 'delete' } });
+  assert.ok(ctx.db.prepare('SELECT id FROM photos WHERE id = ?').get(ids[1]));
+
+  const del = await bulk({ action: 'delete' }, ids.slice(1, 3));
+  assert.equal(del.location, albumUrl);
+  assert.equal(ctx.db.prepare(`SELECT COUNT(*) n FROM photos WHERE id IN (${ids.join(',')})`).get().n, 2);
+  const last = await bulk({ action: 'delete' }, [ids[0], ids[3]]);
+  assert.equal(last.location, '/studio/albums', 'an emptied album goes back to the album list');
 });
 
 test('parents sign up with a mobile number and receive photos waiting for it; sign-up can be turned off', async () => {
