@@ -11,8 +11,13 @@ const DEFAULTS = {
   r2_access_key_id: '',
   r2_secret_access_key: '',    // stored encrypted
   r2_endpoint: '',             // optional override (EU jurisdiction, testing)
+  ai_provider: '',             // '', 'claude' or 'openai': powers AI-written memory books
+  ai_claude_key: '',           // stored encrypted
+  ai_claude_model: '',
+  ai_openai_key: '',           // stored encrypted
+  ai_openai_model: '',
 };
-const SECRET_KEYS = new Set(['r2_secret_access_key']);
+const SECRET_KEYS = new Set(['r2_secret_access_key', 'ai_claude_key', 'ai_openai_key']);
 
 /**
  * Key/value settings kept in the database. Secret values are encrypted with

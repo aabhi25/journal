@@ -41,6 +41,15 @@ class LocalBackend {
   }
 
   async remove(key) { await fs.promises.rm(this.file(key), { force: true }); }
+
+  async read(key) {
+    try {
+      return await fs.promises.readFile(this.file(key));
+    } catch (err) {
+      if (err.code === 'ENOENT') return null;
+      throw err;
+    }
+  }
 }
 
 /** A private Cloudflare R2 bucket (S3-compatible API). */
@@ -90,6 +99,16 @@ class R2Backend {
 
   async remove(key) {
     await this.client.send(new DeleteObjectCommand({ Bucket: this.bucket, Key: key }));
+  }
+
+  async read(key) {
+    try {
+      const out = await this.client.send(new GetObjectCommand({ Bucket: this.bucket, Key: key }));
+      return Buffer.from(await out.Body.transformToByteArray());
+    } catch (err) {
+      if (err.name === 'NoSuchKey' || err.$metadata?.httpStatusCode === 404) return null;
+      throw err;
+    }
   }
 
   /** Write, read back and delete a small object. Throws a readable error on failure. */
@@ -207,6 +226,12 @@ class Storage {
     if (!backend) return false;
     res.type(this.mimeFor(photo, variant));
     return backend.send(this.keyFor(photo, variant), res);
+  }
+
+  /** One variant of a photo as a Buffer, or null if it isn't there. */
+  async read(photo, variant) {
+    const backend = this.backendFor(photo);
+    return backend ? backend.read(this.keyFor(photo, variant)) : null;
   }
 
   remove(photo) {

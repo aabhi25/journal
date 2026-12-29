@@ -106,6 +106,49 @@
     sync();
   }
 
+  // Admin AI settings: only show the key/model fields of the chosen provider.
+  const aiSettings = $('[data-ai-settings]');
+  if (aiSettings) {
+    const sync = () => {
+      const chosen = ($('input[name=provider]:checked', aiSettings) || {}).value || '';
+      $$('[data-ai-fields]', aiSettings).forEach((el) => { el.hidden = el.dataset.aiFields !== chosen; });
+    };
+    aiSettings.addEventListener('change', sync);
+    sync();
+  }
+
+  // Create with AI: "only this child" follows the chosen child; a calm progress screen while writing.
+  const aiForm = $('[data-ai-form]');
+  if (aiForm) {
+    const childSelect = $('[data-ai-child]', aiForm);
+    const onlyChild = $('[data-ai-only-child]', aiForm);
+    if (childSelect && onlyChild) {
+      const syncChild = () => {
+        onlyChild.dataset.pickerFilter = childSelect.value;
+        onlyChild.disabled = !childSelect.value;
+        if (!childSelect.value) onlyChild.checked = false;
+        onlyChild.dispatchEvent(new Event('change', { bubbles: true }));
+      };
+      childSelect.addEventListener('change', () => { if (childSelect.value) onlyChild.checked = true; syncChild(); });
+      syncChild();
+    }
+    aiForm.addEventListener('submit', (e) => {
+      if (!$$('input[name=photo_ids]:checked', aiForm).length) {
+        e.preventDefault();
+        window.alert('Choose at least one photo for your book.');
+        return;
+      }
+      const btn = $('[data-submit]', aiForm);
+      btn.disabled = true;
+      const overlay = $('[data-ai-writing]');
+      const step = $('[data-ai-writing-step]');
+      overlay.hidden = false;
+      const steps = ['Looking at your photos', 'Putting the moments in order', 'Working out the ages', 'Writing each page', 'Choosing a title', 'Almost there'];
+      let n = 0;
+      setInterval(() => { n = Math.min(n + 1, steps.length - 1); step.textContent = steps[n]; }, 6000);
+    });
+  }
+
   // Journal page photo picker: count, limit, and "only this child" filter.
   $$('[data-picker]').forEach((picker) => {
     const max = Number(picker.dataset.max) || 6;
@@ -185,6 +228,209 @@
     const printBtn = $('[data-print]');
     if (printBtn) printBtn.addEventListener('click', () => window.print());
     show(i);
+  }
+
+  // ----- Landing: sections fade up as they scroll into view -----
+  const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const reveals = $$('.reveal');
+  if (reveals.length && 'IntersectionObserver' in window && !reduceMotion) {
+    document.documentElement.classList.add('js-reveal');
+    const io = new IntersectionObserver((entries) => entries.forEach((e) => {
+      if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); }
+    }), { rootMargin: '0px 0px -8% 0px', threshold: 0.12 });
+    reveals.forEach((el) => io.observe(el));
+  }
+
+  // ----- Landing: the memory book turns its own pages -----
+  const fb = $('[data-flipbook]');
+  if (fb) {
+    const leaves = $$('.fb-leaf', fb);
+    const last = leaves.length; // spreads are 0..last
+    const dots = $$('[data-fb-go]');
+    const playBtn = $('[data-fb-play]');
+    const prevHit = $('[data-fb-prev]');
+    const nextHit = $('[data-fb-next]');
+    const TURN = reduceMotion ? 20 : 1250;
+    const STAGGER = reduceMotion ? 0 : 170;
+    const turning = new Map();
+    let seq = 0;
+    let spread = 0;
+    let busyUntil = 0;
+    let playing = !reduceMotion;
+    let onScreen = true;
+    let hovering = false;
+    let timer = null;
+
+    // Turned leaves stack on the left (latest on top), the rest on the right (next one on top).
+    const restack = () => leaves.forEach((leaf, k) => {
+      leaf.style.zIndex = turning.has(leaf) ? 50 + turning.get(leaf) : (leaf.classList.contains('turned') ? k + 1 : 2 * last - k + 1);
+    });
+    const flip = (leaf, forward) => {
+      const id = ++seq;
+      turning.set(leaf, id);
+      leaf.classList.remove('turning');
+      void leaf.offsetWidth; // restart the shading animation
+      leaf.classList.add('turning');
+      leaf.classList.toggle('turned', forward);
+      restack();
+      // Keep the leaf on top until its turn has really finished.
+      const done = (e) => {
+        if (e && (e.target !== leaf || e.propertyName !== 'transform')) return;
+        leaf.removeEventListener('transitionend', done);
+        if (turning.get(leaf) !== id) return;
+        turning.delete(leaf);
+        leaf.classList.remove('turning');
+        restack();
+      };
+      leaf.addEventListener('transitionend', done);
+      const ms = (parseFloat(getComputedStyle(leaf).transitionDuration) || 0) * 1000;
+      setTimeout(done, Math.max(ms, TURN) + 400);
+    };
+    const updateUI = () => {
+      dots.forEach((d, i) => { d.classList.toggle('on', i === spread); d.setAttribute('aria-current', String(i === spread)); });
+      prevHit.disabled = spread === 0;
+    };
+    const go = (target) => {
+      target = Math.max(0, Math.min(last, target));
+      if (target === spread) return;
+      const dir = Math.sign(target - spread);
+      let delay = 0;
+      while (spread !== target) {
+        const leaf = leaves[dir > 0 ? spread : spread - 1];
+        setTimeout(() => flip(leaf, dir > 0), delay);
+        delay += STAGGER;
+        spread += dir;
+      }
+      busyUntil = Date.now() + delay + TURN;
+      updateUI();
+    };
+    // After the last page: fade out, close the book, fade back in at the start.
+    const restart = () => {
+      fb.classList.add('resetting');
+      setTimeout(() => {
+        fb.classList.add('no-anim');
+        turning.clear();
+        leaves.forEach((leaf) => leaf.classList.remove('turned', 'turning'));
+        spread = 0;
+        restack();
+        updateUI();
+        void fb.offsetWidth;
+        fb.classList.remove('no-anim', 'resetting');
+        schedule();
+      }, reduceMotion ? 0 : 650);
+    };
+    const schedule = () => {
+      clearTimeout(timer);
+      if (!playing || !onScreen || hovering || document.hidden) return;
+      const wait = Math.max(0, busyUntil - Date.now()) + (spread === last ? 4200 : 3400);
+      timer = setTimeout(() => {
+        if (spread === last) restart();
+        else { go(spread + 1); schedule(); }
+      }, wait);
+    };
+    const userGo = (target) => {
+      if (target > last) restart();
+      else go(target);
+      schedule();
+    };
+
+    prevHit.addEventListener('click', () => userGo(spread - 1));
+    nextHit.addEventListener('click', () => userGo(spread + 1));
+    dots.forEach((d) => d.addEventListener('click', () => userGo(Number(d.dataset.fbGo))));
+    fb.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowRight') { e.preventDefault(); userGo(spread + 1); }
+      if (e.key === 'ArrowLeft') { e.preventDefault(); userGo(spread - 1); }
+    });
+    let touchX = null;
+    fb.addEventListener('touchstart', (e) => { touchX = e.touches[0].clientX; }, { passive: true });
+    fb.addEventListener('touchend', (e) => {
+      if (touchX === null) return;
+      const dx = e.changedTouches[0].clientX - touchX;
+      touchX = null;
+      if (Math.abs(dx) > 40) { e.preventDefault(); userGo(spread + (dx < 0 ? 1 : -1)); }
+    });
+    fb.addEventListener('mouseenter', () => { hovering = true; schedule(); });
+    fb.addEventListener('mouseleave', () => { hovering = false; schedule(); });
+    const setPlaying = (on) => {
+      playing = on;
+      playBtn.classList.toggle('paused', !on);
+      playBtn.setAttribute('aria-label', on ? 'Pause' : 'Play');
+      schedule();
+    };
+    playBtn.addEventListener('click', () => setPlaying(!playing));
+    document.addEventListener('visibilitychange', schedule);
+    if ('IntersectionObserver' in window) {
+      new IntersectionObserver(([entry]) => { onScreen = entry.isIntersecting; schedule(); }, { threshold: 0.35 }).observe(fb);
+    }
+
+    $('[data-fb-controls]').hidden = false;
+    prevHit.hidden = false;
+    nextHit.hidden = false;
+    restack();
+    updateUI();
+    setPlaying(playing);
+  }
+
+  // ----- Landing: the AI demo picks a photo and "writes" its page -----
+  const ai = $('[data-ai-demo]');
+  if (ai) {
+    const stories = JSON.parse(ai.dataset.stories || '[]');
+    const statusWrap = $('[data-ai-status-wrap]', ai);
+    const status = $('[data-ai-status]', ai);
+    const photo = $('[data-ai-photo]', ai);
+    const age = $('[data-ai-age]', ai);
+    const heading = $('[data-ai-heading]', ai);
+    const text = $('[data-ai-text]', ai);
+    const date = $('[data-ai-date]', ai);
+    const picks = $$('[data-ai-pick]', ai);
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    let visible = false;
+    let running = false;
+    let idx = 0;
+
+    const writeStory = async (s) => {
+      picks.forEach((p) => p.classList.toggle('on', p.dataset.aiPick === s.photo));
+      statusWrap.classList.add('writing');
+      status.textContent = 'Writing your page…';
+      [age, heading, date].forEach((el) => el.classList.add('hide'));
+      photo.classList.add('swap');
+      text.textContent = '';
+      ai.classList.add('typing');
+      await wait(reduceMotion ? 0 : 450);
+      photo.src = `/static/img/landing/${s.photo}.jpg`;
+      photo.classList.remove('swap');
+      await wait(reduceMotion ? 0 : 500);
+      age.textContent = s.age;
+      heading.textContent = s.heading;
+      age.classList.remove('hide');
+      heading.classList.remove('hide');
+      if (reduceMotion) text.textContent = s.text;
+      else {
+        for (let i = 1; i <= s.text.length; i++) {
+          text.textContent = s.text.slice(0, i);
+          await wait(s.text[i - 1] === ',' || s.text[i - 1] === '.' ? 160 : 22 + Math.random() * 18);
+        }
+      }
+      date.textContent = s.date;
+      date.classList.remove('hide');
+      ai.classList.remove('typing');
+      statusWrap.classList.remove('writing');
+      status.textContent = 'Page written';
+    };
+    const loop = async () => {
+      if (running) return;
+      running = true;
+      while (visible && !document.hidden) {
+        idx = (idx + 1) % stories.length;
+        await writeStory(stories[idx]);
+        await wait(3200);
+      }
+      running = false;
+    };
+    if (stories.length > 1 && 'IntersectionObserver' in window) {
+      new IntersectionObserver(([entry]) => { visible = entry.isIntersecting; if (visible) loop(); }, { threshold: 0.4 }).observe(ai);
+      document.addEventListener('visibilitychange', () => { if (!document.hidden && visible) loop(); });
+    }
   }
 
   // ----- Superadmin sidebar on small screens -----

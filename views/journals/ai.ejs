@@ -1,0 +1,61 @@
+<%- include('../partials/head') %>
+<p class="crumbs"><a href="/journals">← Memory books</a></p>
+<div class="page-head">
+  <div>
+    <p class="ai-kicker"><svg class="spark" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5c.5 4.6 2.9 7 7.5 7.5-4.6.5-7 2.9-7.5 7.5-.5-4.6-2.9-7-7.5-7.5 4.6-.5 7-2.9 7.5-7.5z"/></svg> Create with AI</p>
+    <h1>Choose the photos. We’ll write the book.</h1>
+    <p class="muted">Pick up to <%= maxPhotos %> photos. They’re arranged by date into pages, and each page gets a title and a short story you can change afterwards.</p>
+  </div>
+</div>
+<% if (error) { %><div class="flash flash-error"><%= error %></div><% } %>
+
+<form method="post" action="/journals/ai" class="form page-form" data-ai-form>
+  <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+  <div class="card page-fields">
+    <label>Whose book is it?
+      <select name="child_id" data-ai-child>
+        <option value="">The whole family</option>
+        <% children.forEach(function (c) { %><option value="<%= c.id %>" <%= form.child_id === c.id ? 'selected' : '' %>><%= c.name %></option><% }) %>
+      </select>
+    </label>
+    <label>What is this book about? <span class="opt">optional, helps with the title and tone</span>
+      <input name="about" value="<%= form.about %>" maxlength="200" placeholder="e.g. Maya’s first year, or our summer by the sea">
+    </label>
+    <%- include('../partials/theme-picker', { current: form.theme }) %>
+    <button class="btn btn-ai" data-submit>
+      <svg class="spark" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5c.5 4.6 2.9 7 7.5 7.5-4.6.5-7 2.9-7.5 7.5-.5-4.6-2.9-7-7.5-7.5 4.6-.5 7-2.9 7.5-7.5z"/></svg>
+      Write my book
+    </button>
+    <p class="muted small">The photos you choose are sent to <%= providerLabel %> to write the text. They are not made public, and nothing is saved until the book is ready.</p>
+  </div>
+
+  <div class="card picker" data-picker data-max="<%= maxPhotos %>">
+    <div class="picker-head">
+      <h3>Photos <span class="muted small" data-picker-count><%= form.photo_ids.length %></span><span class="muted small"> / <%= maxPhotos %> selected</span></h3>
+      <% if (children.length) { %>
+        <label class="toggle"><input type="checkbox" data-picker-filter="" data-ai-only-child <%= form.child_id ? 'checked' : '' %>> Only this child</label>
+      <% } %>
+    </div>
+    <% if (!library.length) { %>
+      <p class="muted">Your library is empty. <a href="/photos/upload">Upload photos</a> first, then come back.</p>
+    <% } %>
+    <div class="picker-grid">
+      <% library.forEach(function (p) { %>
+        <label class="pick" data-child="<%= p.child_id || '' %>" title="<%= p.caption || formatDate(p.taken_on || p.created_at) %>">
+          <input type="checkbox" name="photo_ids" value="<%= p.id %>" <%= form.photo_ids.includes(p.id) ? 'checked' : '' %>>
+          <img src="/media/<%= p.id %>/thumb" alt="<%= p.caption || 'Photo' %>" loading="lazy">
+          <span class="pick-mark" aria-hidden="true">✓</span>
+        </label>
+      <% }) %>
+    </div>
+  </div>
+</form>
+
+<div class="ai-writing" data-ai-writing hidden>
+  <div class="ai-writing-card" role="status" aria-live="polite">
+    <span class="ai-orb" aria-hidden="true"></span>
+    <p class="ai-writing-title">Writing your book…</p>
+    <p class="muted small" data-ai-writing-step>Looking at your photos</p>
+  </div>
+</div>
+<%- include('../partials/foot') %>

@@ -2,6 +2,13 @@
 <section class="narrow">
   <p class="crumbs"><a href="/journals">← Memory books</a></p>
   <h1>New memory book</h1>
+  <% if (aiEnabled) { %>
+    <a class="ai-banner" href="/journals/ai<%= form.child_id ? '?child=' + form.child_id : '' %>">
+      <span class="ai-banner-icon"><svg class="spark" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5c.5 4.6 2.9 7 7.5 7.5-4.6.5-7 2.9-7.5 7.5-.5-4.6-2.9-7-7.5-7.5 4.6-.5 7-2.9 7.5-7.5z"/></svg></span>
+      <span><strong>Let AI write it for you</strong><span class="muted small">Pick some photos and get a finished draft in about a minute.</span></span>
+      <span class="banner-arrow">→</span>
+    </a>
+  <% } %>
   <% if (error) { %><div class="flash flash-error"><%= error %></div><% } %>
   <form method="post" action="/journals" class="form card">
     <input type="hidden" name="_csrf" value="<%= csrfToken %>">

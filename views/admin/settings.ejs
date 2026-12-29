@@ -1,5 +1,46 @@
 <%- include('../partials/head') %>
 <div class="page-head"><h1>Settings</h1></div>
+
+<section class="card ai-settings">
+  <div class="ai-settings-head">
+    <div>
+      <h2><svg class="spark" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5c.5 4.6 2.9 7 7.5 7.5-4.6.5-7 2.9-7.5 7.5-.5-4.6-2.9-7-7.5-7.5 4.6-.5 7-2.9 7.5-7.5z"/></svg> AI writing</h2>
+      <p class="muted small">Powers “Create with AI”: parents pick photos and the AI drafts the whole memory book (titles and stories) for them to edit. Usage is billed to the API key you add here.</p>
+    </div>
+    <span class="pill <%= aiEnabled ? 'pill-on' : '' %>"><%= aiEnabled ? 'On · ' + providers[aiForm.provider].label : 'Off' %></span>
+  </div>
+  <% if (aiError) { %><div class="flash flash-error"><%= aiError %></div><% } %>
+  <form method="post" action="/admin/settings/ai" class="form" data-ai-settings>
+    <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+    <fieldset class="choice choice-row">
+      <legend>Provider</legend>
+      <label class="choice-opt"><input type="radio" name="provider" value="" <%= !aiForm.provider ? 'checked' : '' %>><span><strong>Off</strong><small>Parents build books by hand.</small></span></label>
+      <% Object.entries(providers).forEach(([id, p]) => { %>
+        <label class="choice-opt"><input type="radio" name="provider" value="<%= id %>" <%= aiForm.provider === id ? 'checked' : '' %>><span><strong><%= p.label %></strong><small><%= aiForm[id].hasKey ? 'Key saved' : 'No key yet' %></small></span></label>
+      <% }) %>
+    </fieldset>
+    <% Object.entries(providers).forEach(([id, p]) => { %>
+      <div class="r2-fields" data-ai-fields="<%= id %>">
+        <label><%= p.label %> API key <span class="opt"><%= p.keyHint %></span>
+          <input type="password" name="<%= id %>_key" autocomplete="new-password" spellcheck="false" placeholder="<%= aiForm[id].hasKey ? 'Saved, leave blank to keep it' : 'Paste the key' %>">
+        </label>
+        <label>Model
+          <% if (p.models) { %>
+            <select name="<%= id %>_model">
+              <% p.models.forEach((m) => { %><option value="<%= m.id %>" <%= aiForm[id].model === m.id ? 'selected' : '' %>><%= m.label %></option><% }) %>
+            </select>
+          <% } else { %>
+            <span class="opt">Any OpenAI model that reads images and supports structured outputs</span>
+            <input name="<%= id %>_model" value="<%= aiForm[id].model %>" autocomplete="off" spellcheck="false">
+          <% } %>
+        </label>
+      </div>
+    <% }) %>
+    <button class="btn">Save AI settings</button>
+    <p class="muted small">Saving runs a quick test request first. If it fails, nothing changes. Keys are stored encrypted and never shown again. When parents use AI writing, the photos they choose are sent to the provider to write the text.</p>
+  </form>
+</section>
+
 <div class="settings">
   <section class="card">
     <h2>Photo storage</h2>

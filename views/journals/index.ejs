@@ -4,12 +4,12 @@
     <h1>Memory books</h1>
     <p class="muted">Turn photos and stories into books, one page at a time.</p>
   </div>
-  <div class="actions"><a class="btn" href="/journals/new">New memory book</a></div>
+  <div class="actions"><% if (aiEnabled) { %><a class="btn btn-ai" href="/journals/ai"><svg class="spark" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5c.5 4.6 2.9 7 7.5 7.5-4.6.5-7 2.9-7.5 7.5-.5-4.6-2.9-7-7.5-7.5 4.6-.5 7-2.9 7.5-7.5z"/></svg> Create with AI</a><a class="btn btn-ghost" href="/journals/new">Start from scratch</a><% } else { %><a class="btn" href="/journals/new">New memory book</a><% } %></div>
 </div>
 <% if (!journals.length) { %>
   <div class="empty">
     <p>No books yet. Start with something like “Emma’s first year” or “Summer 2026”.</p>
-    <a class="btn" href="/journals/new">Create your first book</a>
+    <% if (aiEnabled) { %><a class="btn btn-ai" href="/journals/ai"><svg class="spark" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5c.5 4.6 2.9 7 7.5 7.5-4.6.5-7 2.9-7.5 7.5-.5-4.6-2.9-7-7.5-7.5 4.6-.5 7-2.9 7.5-7.5z"/></svg> Create with AI</a> <% } %><a class="btn<%= aiEnabled ? ' btn-ghost' : '' %>" href="/journals/new">Create your first book</a>
   </div>
 <% } else { %>
   <div class="book-cards">

@@ -14,6 +14,7 @@ let base;
 let dataDir;
 let jpeg;
 let ctx;
+let fakeAi;
 
 /** Minimal browser: keeps cookies, picks up the CSRF token from pages, never follows redirects. */
 class Client {
@@ -86,9 +87,65 @@ async function staff(role, extra = {}) {
   return c;
 }
 
+/**
+ * A stand-in for the Claude and OpenAI APIs. Accepts the key GOOD-KEY, records
+ * every request, and writes a book with one entry per "Page N" in the prompt.
+ */
+function startFakeAi() {
+  const requests = [];
+  const srv = http.createServer((req, res) => {
+    let raw = '';
+    req.on('data', (c) => { raw += c; });
+    req.on('end', () => {
+      const body = raw ? JSON.parse(raw) : {};
+      const isClaude = req.url.startsWith('/claude/');
+      const key = req.headers['x-api-key'] || String(req.headers.authorization || '').replace(/^Bearer /, '');
+      requests.push({ provider: isClaude ? 'claude' : 'openai', url: req.url, body });
+      const send = (status, obj) => { res.writeHead(status, { 'content-type': 'application/json' }); res.end(JSON.stringify(obj)); };
+      if (key !== 'GOOD-KEY') {
+        return isClaude
+          ? send(401, { type: 'error', error: { type: 'authentication_error', message: 'invalid x-api-key' } })
+          : send(401, { error: { message: 'Incorrect API key provided', type: 'invalid_request_error', code: 'invalid_api_key' } });
+      }
+      const parts = isClaude ? body.messages[0].content : body.messages[1].content;
+      const texts = (Array.isArray(parts) ? parts : [{ type: 'text', text: parts }]).filter((p) => p.type === 'text').map((p) => p.text);
+      if (texts.some((t) => t.includes('PLEASE-FAIL'))) {
+        return send(400, isClaude ? { type: 'error', error: { type: 'invalid_request_error', message: 'bad request' } } : { error: { message: 'bad request', type: 'invalid_request_error' } });
+      }
+      const pageCount = texts.filter((t) => /^Page \d+/.test(t)).length;
+      const reply = pageCount
+        ? JSON.stringify({
+          title: 'A Little Year',
+          subtitle: 'Written with love',
+          pages: Array.from({ length: pageCount }, (_, i) => ({ page: i + 1, title: `Moment ${i + 1}`, story: `Story number ${i + 1}.` })),
+        })
+        : 'ready';
+      if (isClaude) {
+        return send(200, {
+          id: 'msg_1', type: 'message', role: 'assistant', model: body.model,
+          content: [{ type: 'text', text: reply }], stop_reason: 'end_turn', stop_sequence: null,
+          usage: { input_tokens: 10, output_tokens: 10 },
+        });
+      }
+      return send(200, {
+        id: 'chatcmpl_1', object: 'chat.completion', created: 0, model: body.model,
+        choices: [{ index: 0, message: { role: 'assistant', content: reply, refusal: null }, finish_reason: 'stop' }],
+        usage: { prompt_tokens: 10, completion_tokens: 10, total_tokens: 20 },
+      });
+    });
+  });
+  return { srv, requests };
+}
+
 before(async () => {
   dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'lm-test-'));
-  ctx = createApp({ dataDir, sessionSecret: 'test-secret', loginAttempts: 10000 });
+  fakeAi = startFakeAi();
+  await new Promise((r) => fakeAi.srv.listen(0, '127.0.0.1', r));
+  const aiBase = `http://127.0.0.1:${fakeAi.srv.address().port}`;
+  ctx = createApp({
+    dataDir, sessionSecret: 'test-secret', loginAttempts: 10000,
+    aiBaseUrls: { claude: `${aiBase}/claude`, openai: `${aiBase}/openai/v1` },
+  });
   server = ctx.app.listen(0);
   await new Promise((r) => server.once('listening', r));
   base = `http://127.0.0.1:${server.address().port}`;
@@ -97,6 +154,7 @@ before(async () => {
 
 after(() => {
   server.close();
+  fakeAi.srv.close();
   fs.rmSync(dataDir, { recursive: true, force: true });
 });
 
@@ -486,4 +544,113 @@ test('superadmin pages use the left sidebar; other roles keep the top bar', asyn
   const landing = (await new Client().get('/')).text;
   assert.match(landing, /<header class="topbar">/);
   assert.doesNotMatch(landing, /class="sidebar"/);
+});
+
+test('AI-written memory books: superadmin connects a provider, parents get a drafted book', async () => {
+  const parent = new Client();
+  await parent.registerParent({ name: 'Ada', email: 'ada@test.dev' });
+  assert.equal((await parent.get('/journals/ai')).location, '/journals/new', 'hidden until the superadmin sets it up');
+  assert.doesNotMatch((await parent.get('/journals')).text, /Create with AI/);
+
+  // Superadmin: a wrong key changes nothing; a working key turns the feature on.
+  const admin = await staff('admin');
+  await admin.get('/admin/settings');
+  const bad = await admin.post('/admin/settings/ai', { provider: 'claude', claude_key: 'WRONG', claude_model: 'claude-opus-5-5' });
+  assert.equal(bad.status, 400);
+  assert.match(bad.text, /API key was refused/);
+  assert.equal(ctx.settings.get('ai_provider'), '');
+  assert.equal(ctx.settings.get('ai_claude_key'), '');
+
+  const good = await admin.post('/admin/settings/ai', { provider: 'claude', claude_key: 'GOOD-KEY', claude_model: 'claude-opus-5-5' });
+  assert.equal(good.location, '/admin/settings');
+  assert.equal(ctx.settings.get('ai_provider'), 'claude');
+  const storedKey = ctx.db.prepare("SELECT value FROM settings WHERE key = 'ai_claude_key'").get().value;
+  assert.ok(storedKey.startsWith('v1:') && !storedKey.includes('GOOD-KEY'), 'key stored encrypted');
+  assert.doesNotMatch((await admin.get('/admin/settings')).text, /GOOD-KEY/, 'key never shown again');
+  await admin.post('/admin/settings/ai', { provider: 'claude', claude_key: '', claude_model: 'claude-sonnet-5-5' });
+  assert.equal(ctx.settings.get('ai_claude_key'), 'GOOD-KEY', 'a blank key keeps the saved one');
+  assert.equal(ctx.settings.get('ai_claude_model'), 'claude-sonnet-5-5');
+  await admin.post('/admin/settings/ai', { provider: 'claude', claude_key: '', claude_model: 'claude-opus-5-5' });
+
+  // Parent: a child, three photos on two dates, and one photo from another family.
+  await parent.get('/children/new');
+  const childId = (await parent.post('/children', { name: 'Maya', birthdate: '2025-03-14' })).location.split('/').pop();
+  await parent.get('/photos/upload');
+  await parent.upload('/photos/upload', {}, [photo('a.jpg'), photo('b.jpg'), photo('c.jpg')]);
+  const ids = idsIn((await parent.get('/photos')).text).sort((x, y) => x - y);
+  const setDate = ctx.db.prepare('UPDATE photos SET taken_on = ? WHERE id = ?');
+  setDate.run('2025-06-14', ids[0]);
+  setDate.run('2025-06-15', ids[1]);
+  setDate.run('2025-09-01', ids[2]);
+  const other = new Client();
+  await other.registerParent({ name: 'Bo', email: 'bo@test.dev' });
+  await other.get('/photos/upload');
+  await other.upload('/photos/upload', {}, [photo('x.jpg')]);
+  const [foreign] = idsIn((await other.get('/photos')).text);
+
+  assert.match((await parent.get('/journals')).text, /Create with AI/);
+  const form = await parent.get('/journals/ai');
+  assert.equal(form.status, 200);
+  assert.match(form.text, /Claude \(Anthropic\)/, 'parents are told where photos go');
+
+  const empty = await parent.post('/journals/ai', { child_id: childId });
+  assert.equal(empty.status, 400);
+
+  fakeAi.requests.length = 0;
+  const params = new URLSearchParams({ child_id: childId, theme: 'sage', about: 'Maya’s first year' });
+  [...ids, foreign].forEach((id) => params.append('photo_ids', String(id)));
+  const made = await parent.req('POST', '/journals/ai', { params });
+  assert.equal(made.status, 302);
+  const jid = Number(made.location.split('/').pop());
+  const journal = ctx.db.prepare('SELECT * FROM journals WHERE id = ?').get(jid);
+  assert.equal(journal.title, 'A Little Year');
+  assert.equal(journal.subtitle, 'Written with love');
+  assert.equal(journal.theme, 'sage');
+  assert.equal(journal.cover_photo_id, ids[0]);
+  const pages = ctx.db.prepare('SELECT * FROM journal_pages WHERE journal_id = ? ORDER BY position').all(jid);
+  assert.deepEqual(pages.map((p) => [p.title, p.body, p.memory_date]), [
+    ['Moment 1', 'Story number 1.', '2025-06-14'],
+    ['Moment 2', 'Story number 2.', '2025-09-01'],
+  ]);
+  const onPage = (pid) => ctx.db.prepare('SELECT photo_id FROM journal_page_photos WHERE page_id = ? ORDER BY position').all(pid).map((r) => r.photo_id);
+  assert.deepEqual(onPage(pages[0].id), [ids[0], ids[1]], 'photos two days apart share a page');
+  assert.deepEqual(onPage(pages[1].id), [ids[2]]);
+
+  const [call] = fakeAi.requests;
+  assert.equal(call.provider, 'claude');
+  assert.equal(call.body.model, 'claude-opus-5-5');
+  assert.equal(call.body.fallbacks, 'default');
+  assert.equal(call.body.output_config.format.type, 'json_schema');
+  const blocks = call.body.messages[0].content;
+  assert.equal(blocks.filter((b) => b.type === 'image').length, 3, 'only the family’s own photos are sent');
+  assert.ok(blocks.some((b) => b.type === 'text' && /Maya was 3 months old/.test(b.text)), 'ages are worked out');
+
+  // A provider error shows a readable message and creates nothing.
+  const before = ctx.db.prepare('SELECT COUNT(*) AS n FROM journals WHERE parent_id = (SELECT parent_id FROM journals WHERE id = ?)').get(jid).n;
+  const failing = new URLSearchParams({ about: 'PLEASE-FAIL' });
+  failing.append('photo_ids', String(ids[0]));
+  const failed = await parent.req('POST', '/journals/ai', { params: failing });
+  assert.equal(failed.status, 400);
+  assert.match(failed.text, /rejected the request/);
+  assert.equal(ctx.db.prepare('SELECT COUNT(*) AS n FROM journals WHERE parent_id = (SELECT parent_id FROM journals WHERE id = ?)').get(jid).n, before);
+
+  // Switching to OpenAI uses its own key and request format.
+  await admin.get('/admin/settings');
+  const openai = await admin.post('/admin/settings/ai', { provider: 'openai', openai_key: 'GOOD-KEY', openai_model: 'gpt-test-vision' });
+  assert.equal(openai.location, '/admin/settings');
+  fakeAi.requests.length = 0;
+  await parent.get('/journals/ai');
+  const viaOpenai = new URLSearchParams({ child_id: childId });
+  viaOpenai.append('photo_ids', String(ids[2]));
+  const made2 = await parent.req('POST', '/journals/ai', { params: viaOpenai });
+  assert.equal(made2.status, 302);
+  const [oaCall] = fakeAi.requests;
+  assert.equal(oaCall.provider, 'openai');
+  assert.equal(oaCall.body.model, 'gpt-test-vision');
+  assert.equal(oaCall.body.response_format.type, 'json_schema');
+  assert.ok(oaCall.body.messages[1].content.some((c) => c.type === 'image_url' && c.image_url.url.startsWith('data:image/webp;base64,')));
+
+  await admin.post('/admin/settings/ai', { provider: '' });
+  assert.equal((await parent.get('/journals/ai')).location, '/journals/new', 'turning it off hides it again');
+  assert.equal(ctx.settings.get('ai_openai_key'), 'GOOD-KEY', 'keys are kept when turned off');
 });

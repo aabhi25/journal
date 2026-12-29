@@ -5,8 +5,9 @@ const { requireRole } = require('../middleware');
 const { R2Backend, UserError } = require('../storage');
 const { str, cleanEmail, cleanPhone, tempPassword } = require('../helpers');
 const { LOGIN } = require('../accounts');
+const { PROVIDERS, AiError } = require('../ai');
 
-module.exports = function adminRoutes({ db, settings, accounts, storage }) {
+module.exports = function adminRoutes({ db, settings, accounts, storage, ai }) {
   const router = express.Router();
   const admin = requireRole('admin');
 
@@ -127,6 +128,10 @@ module.exports = function adminRoutes({ db, settings, accounts, storage }) {
       driver: settings.get('storage_driver'),
       activeDriver: storage.active().name,
       storageError: null,
+      aiForm: renderSettingsState(),
+      aiEnabled: ai.enabled(),
+      providers: PROVIDERS,
+      aiError: null,
       ...extra,
     });
   };
@@ -186,6 +191,47 @@ module.exports = function adminRoutes({ db, settings, accounts, storage }) {
       res.redirect('/admin/settings');
     } catch (err) { next(err); }
   });
+
+  router.post('/admin/settings/ai', admin, async (req, res, next) => {
+    try {
+      const provider = Object.hasOwn(PROVIDERS, req.body.provider) ? req.body.provider : '';
+      if (!provider) {
+        settings.setMany({ ai_provider: '' });
+        req.flash('success', 'AI writing is turned off. Saved keys are kept in case you turn it back on.');
+        return res.redirect('/admin/settings');
+      }
+      const def = PROVIDERS[provider];
+      let model = str(req.body[`${provider}_model`], 80).replace(/[^\w.:/-]/g, '') || def.defaultModel;
+      if (def.models && !def.models.some((m) => m.id === model)) model = def.defaultModel;
+      // A blank key field keeps the key already saved.
+      const apiKey = str(req.body[`${provider}_key`], 400).replace(/\s/g, '') || settings.get(`ai_${provider}_key`);
+
+      const current = renderSettingsState();
+      const typed = { ...current, provider, [provider]: { model, hasKey: current[provider].hasKey } };
+      if (!apiKey) {
+        return renderSettings(res, 400, { aiForm: typed, aiError: `Paste your ${def.label} API key.` });
+      }
+      try {
+        await ai.test({ provider, apiKey, model });
+      } catch (err) {
+        return renderSettings(res, 400, {
+          aiForm: typed,
+          aiError: `Connection test failed: ${err instanceof AiError ? err.message : 'unexpected error.'} Nothing was changed.`,
+        });
+      }
+      settings.setMany({ ai_provider: provider, [`ai_${provider}_key`]: apiKey, [`ai_${provider}_model`]: model });
+      req.flash('success', `Connected to ${def.label}. Parents can now create memory books written with AI.`);
+      res.redirect('/admin/settings');
+    } catch (err) { next(err); }
+  });
+
+  function renderSettingsState() {
+    return {
+      provider: settings.get('ai_provider'),
+      claude: { model: settings.get('ai_claude_model') || PROVIDERS.claude.defaultModel, hasKey: Boolean(settings.get('ai_claude_key')) },
+      openai: { model: settings.get('ai_openai_model') || PROVIDERS.openai.defaultModel, hasKey: Boolean(settings.get('ai_openai_key')) },
+    };
+  }
 
   return router;
 };

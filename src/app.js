@@ -9,6 +9,7 @@ const { openDb } = require('./db');
 const { Storage } = require('./storage');
 const { Settings } = require('./settings');
 const { makeAccounts, HOME } = require('./accounts');
+const { AiWriter } = require('./ai');
 const helpers = require('./helpers');
 const mw = require('./middleware');
 
@@ -17,13 +18,15 @@ const mw = require('./middleware');
  *   dataDir          where app.db and media/ live
  *   sessionSecret    signs the session cookie (and encrypts stored secrets)
  *   secureCookies    set true when served over HTTPS
+ *   aiBaseUrls       tests only: { claude, openai } base URLs for a fake AI server
  */
-function createApp({ dataDir, sessionSecret, secureCookies = false, loginAttempts = 30, liveReload = false }) {
+function createApp({ dataDir, sessionSecret, secureCookies = false, loginAttempts = 30, liveReload = false, aiBaseUrls = {} }) {
   const db = openDb(path.join(dataDir, 'app.db'));
   const settings = new Settings(db, sessionSecret);
   const storage = new Storage(path.join(dataDir, 'media'), settings);
   const accounts = makeAccounts(db);
-  const ctx = { db, storage, settings, accounts, loginAttempts };
+  const ai = new AiWriter(settings, { baseUrls: aiBaseUrls });
+  const ctx = { db, storage, settings, accounts, loginAttempts, ai };
 
   const app = express();
   app.set('view engine', 'ejs');
@@ -59,7 +62,7 @@ function createApp({ dataDir, sessionSecret, secureCookies = false, loginAttempt
   }));
 
   app.use((req, res, next) => {
-    Object.assign(res.locals, helpers, { path: req.path, query: req.query, signupOpen: settings.bool('parent_signup') });
+    Object.assign(res.locals, helpers, { path: req.path, query: req.query, signupOpen: settings.bool('parent_signup'), aiEnabled: ai.enabled() });
     next();
   });
   app.use(mw.loadUser(db));
@@ -103,7 +106,7 @@ function createApp({ dataDir, sessionSecret, secureCookies = false, loginAttempt
     res.status(500).render('error', { title: 'Something went wrong', message: 'Please try again in a moment.' });
   });
 
-  return { app, db, storage, settings, accounts };
+  return { app, db, storage, settings, accounts, ai };
 }
 
 module.exports = { createApp };

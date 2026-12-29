@@ -6,14 +6,14 @@
   </div>
   <div class="actions">
     <a class="btn" href="/photos/upload">Upload photos</a>
-    <a class="btn btn-ghost" href="/journals/new">New memory book</a>
+    <% if (aiEnabled) { %><a class="btn btn-ghost" href="/journals/ai"><svg class="spark" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5c.5 4.6 2.9 7 7.5 7.5-4.6.5-7 2.9-7.5 7.5-.5-4.6-2.9-7-7.5-7.5 4.6-.5 7-2.9 7.5-7.5z"/></svg> Create a book with AI</a><% } else { %><a class="btn btn-ghost" href="/journals/new">New memory book</a><% } %>
   </div>
 </div>
 
 <% if (newCount) { %>
   <a class="banner" href="/photos?source=photographer">
-    <span class="banner-icon">📸</span>
-    <span><strong><%= newCount %> new photo<%= newCount === 1 ? '' : 's' %></strong> from your photographer. Take a look!</span>
+    <span class="banner-icon"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3.5"/></svg></span>
+    <span><strong><%= newCount %> new photo<%= newCount === 1 ? '' : 's' %></strong> from your photographer, ready to view.</span>
     <span class="banner-arrow">→</span>
   </a>
 <% } %>

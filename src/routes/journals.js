@@ -2,12 +2,13 @@
 
 const express = require('express');
 const { requireRole } = require('../middleware');
-const { str, intOrNull, cleanDate, THEMES } = require('../helpers');
+const { str, intOrNull, cleanDate, ageOn, formatDate, THEMES } = require('../helpers');
+const { AiError, MAX_PHOTOS, planPages } = require('../ai');
 
 const MAX_PAGE_PHOTOS = 6;
 const PICKER_LIMIT = 600;
 
-module.exports = function journalRoutes({ db }) {
+module.exports = function journalRoutes({ db, storage, ai }) {
   const router = express.Router();
   const parent = requireRole('parent');
 
@@ -42,6 +43,10 @@ module.exports = function journalRoutes({ db }) {
     ownPhoto: db.prepare('SELECT id, caption, taken_on FROM photos WHERE id = ? AND parent_id = ?'),
     pickerPhotos: db.prepare(`SELECT p.id, p.child_id, p.caption, p.taken_on, p.created_at FROM photos p WHERE p.parent_id = ?
                               ORDER BY COALESCE(p.taken_on, date(p.created_at)) DESC, p.id DESC LIMIT ${PICKER_LIMIT}`),
+    childFull: db.prepare('SELECT id, name, birthdate FROM children WHERE id = ? AND parent_id = ?'),
+    photoFull: db.prepare(`SELECT p.*, c.name AS child_name, c.birthdate AS child_birthdate
+                           FROM photos p LEFT JOIN children c ON c.id = p.child_id WHERE p.id = ? AND p.parent_id = ?`),
+    setCover: db.prepare('UPDATE journals SET cover_photo_id = ? WHERE id = ?'),
     journalPhotoIds: db.prepare(`SELECT DISTINCT jpp.photo_id AS id FROM journal_pages jp
                                  JOIN journal_page_photos jpp ON jpp.page_id = jp.id WHERE jp.journal_id = ?`),
   };
@@ -101,6 +106,76 @@ module.exports = function journalRoutes({ db }) {
     const { lastInsertRowid } = q.insert.run(req.user.id, form.child_id, form.title, form.subtitle, form.theme);
     req.flash('success', 'Your memory book is ready. Add the first page!');
     res.redirect(`/journals/${lastInsertRowid}`);
+  });
+
+  // ---------- Create with AI ----------
+  const renderAiForm = (req, res, form, error) => {
+    res.status(error ? 400 : 200).render('journals/ai', {
+      title: 'Create with AI',
+      children: q.children.all(req.user.id),
+      library: q.pickerPhotos.all(req.user.id),
+      form,
+      maxPhotos: MAX_PHOTOS,
+      providerLabel: ai.providerLabel(),
+      error,
+    });
+  };
+
+  router.get('/journals/ai', parent, (req, res) => {
+    if (!ai.enabled()) return res.redirect('/journals/new');
+    renderAiForm(req, res, { child_id: childIdFor(req, req.query.child), theme: 'classic', about: '', photo_ids: [] }, null);
+  });
+
+  router.post('/journals/ai', parent, async (req, res, next) => {
+    if (!ai.enabled()) return res.redirect('/journals/new');
+    const form = {
+      child_id: childIdFor(req, req.body.child_id),
+      theme: themeFor(req.body.theme),
+      about: str(req.body.about, 200),
+      photo_ids: [...new Set([].concat(req.body.photo_ids || []).map(intOrNull).filter(Boolean))],
+    };
+    try {
+      const photos = form.photo_ids.map((id) => q.photoFull.get(id, req.user.id)).filter(Boolean);
+      if (!photos.length) return renderAiForm(req, res, form, 'Choose at least one photo for your book.');
+      if (photos.length > MAX_PHOTOS) return renderAiForm(req, res, form, `Choose up to ${MAX_PHOTOS} photos for one book.`);
+      const child = form.child_id ? q.childFull.get(form.child_id, req.user.id) : null;
+
+      const groups = planPages(photos);
+      const pages = await Promise.all(groups.map(async (g) => {
+        // The page's child: the book's child, or the one every photo on the page is tagged with.
+        const tagged = g.photos.every((p) => p.child_id && p.child_id === g.photos[0].child_id) ? g.photos[0] : null;
+        const who = child ? { name: child.name, birthdate: child.birthdate } : tagged ? { name: tagged.child_name, birthdate: tagged.child_birthdate } : null;
+        const images = [];
+        for (const p of g.photos) {
+          const data = await storage.read(p, 'thumb');
+          if (data) images.push({ data, mime: 'image/webp' });
+        }
+        return {
+          date: formatDate(g.date),
+          childName: who ? who.name : '',
+          ageLabel: who && g.date ? ageOn(who.birthdate, g.date) : '',
+          captions: g.photos.map((p) => p.caption).filter(Boolean),
+          images,
+        };
+      }));
+
+      const book = await ai.writeBook({ pages, about: form.about, childName: child ? child.name : '' });
+      let journalId;
+      db.transaction(() => {
+        const title = book.title || form.about || (child ? `${child.name}’s memory book` : 'Our memory book');
+        journalId = q.insert.run(req.user.id, form.child_id, title, book.subtitle, form.theme).lastInsertRowid;
+        groups.forEach((g, i) => {
+          const pageId = q.insertPage.run(journalId, i + 1, book.pages[i].title, g.date, book.pages[i].story).lastInsertRowid;
+          g.photos.forEach((p, k) => q.addPagePhoto.run(pageId, p.id, k));
+        });
+        q.setCover.run(groups[0].photos[0].id, journalId);
+      })();
+      req.flash('success', `Your book is written: ${groups.length} page${groups.length === 1 ? '' : 's'}. Read it through and change anything you like.`);
+      res.redirect(`/journals/${journalId}`);
+    } catch (err) {
+      if (err instanceof AiError) return renderAiForm(req, res, form, err.message);
+      next(err);
+    }
   });
 
   // "Add to book" from a photo's page: creates a page pre-filled from the photo.
