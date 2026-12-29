@@ -11,7 +11,7 @@
 </head>
 <body class="reader theme-<%= journal.theme %> pattern-<%= journal.pattern || 'plain' %>">
 <header class="reader-bar">
-  <a href="/journals/<%= journal.id %>">← Edit book</a>
+  <% if (canEdit) { %><a href="<%= jv.base %>/<%= journal.id %>">← Edit book</a><% } else { %><a href="<%= jv.listUrl %>">← <%= jv.listLabel %></a><% } %>
   <span class="reader-count" data-reader-count></span>
   <button class="link-btn" data-print>Print / save as PDF</button>
 </header>
@@ -47,7 +47,7 @@
     <div class="leaf-inner">
       <p class="end-mark">✿</p>
       <p class="end-text"><%= pages.length ? 'To be continued…' : 'This book is waiting for its first page.' %></p>
-      <% if (!pages.length) { %><a class="btn" href="/journals/<%= journal.id %>/pages/new">Add a page</a><% } %>
+      <% if (!pages.length && canEdit) { %><a class="btn" href="<%= jv.base %>/<%= journal.id %>/pages/new">Add a page</a><% } %>
     </div>
   </section>
 </div>

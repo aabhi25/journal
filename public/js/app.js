@@ -711,6 +711,28 @@
     });
   }
 
+  // Make a journal (studio): AI fields only when AI is chosen; a writing overlay while AI works.
+  const makeJournal = $('[data-make-journal]');
+  if (makeJournal) {
+    const sync = () => {
+      const start = ($('input[name=start]:checked', makeJournal) || {}).value;
+      $$('[data-ai-only]', makeJournal).forEach((el) => { el.hidden = start !== 'ai'; });
+      $('[data-submit]', makeJournal).textContent = start === 'ai' ? 'Write the journal' : 'Make the journal';
+    };
+    makeJournal.addEventListener('change', (e) => { if (e.target.name === 'start') sync(); });
+    sync();
+    makeJournal.addEventListener('submit', () => {
+      $('[data-submit]', makeJournal).disabled = true;
+      if (($('input[name=start]:checked', makeJournal) || {}).value !== 'ai') return;
+      const overlay = $('[data-ai-writing]');
+      const step = $('[data-ai-writing-step]');
+      overlay.hidden = false;
+      const steps = ['Looking at the photos', 'Putting the moments in order', 'Working out the ages', 'Writing each page', 'Choosing a title', 'Almost there'];
+      let n = 0;
+      setInterval(() => { n = Math.min(n + 1, steps.length - 1); step.textContent = steps[n]; }, 6000);
+    });
+  }
+
   // Journal page photo picker: count, limit, and "only this child" filter.
   $$('[data-picker]').forEach((picker) => {
     const max = Number(picker.dataset.max) || 6;

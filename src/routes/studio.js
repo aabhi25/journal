@@ -61,6 +61,7 @@ module.exports = function studioRoutes(ctx) {
       SELECT p.*, c.name AS child_name FROM photos p LEFT JOIN children c ON c.id = p.child_id
       WHERE p.album_id = ? AND p.uploaded_by = ? ORDER BY p.id`),
     albumCount: db.prepare('SELECT COUNT(*) AS n FROM albums a WHERE photographer_id = ? AND EXISTS (SELECT 1 FROM photos p WHERE p.album_id = a.id)'),
+    journalCount: db.prepare('SELECT COUNT(*) AS n FROM journals WHERE made_by = ?'),
   };
   q.albums = db.prepare(`${q.albumSelect} WHERE a.photographer_id = ? GROUP BY a.id HAVING COUNT(p.id) > 0 ORDER BY a.created_at DESC, a.id DESC`);
   q.album = db.prepare(`${q.albumSelect} WHERE a.id = ? AND a.photographer_id = ? GROUP BY a.id`);
@@ -145,7 +146,7 @@ module.exports = function studioRoutes(ctx) {
       res.locals.studioShell = true;
       if (req.method === 'GET') fileLoosePhotos(req.user.id);
       res.locals.sidebar = {
-        counts: { families: families(req.user.id).length, albums: q.albumCount.get(req.user.id).n },
+        counts: { families: families(req.user.id).length, albums: q.albumCount.get(req.user.id).n, journals: q.journalCount.get(req.user.id).n },
       };
     }
     next();

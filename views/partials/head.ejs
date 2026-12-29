@@ -28,6 +28,7 @@
     inbox: '<path d="M4 13.5 6.2 6.3A2 2 0 0 1 8.1 5h7.8a2 2 0 0 1 1.9 1.3L20 13.5V18a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 18z"/><path d="M4 13.5h4.5l1.5 2h4l1.5-2H20"/>',
     close: '<path d="M18 6 6 18M6 6l12 12"/>',
     upload: '<path d="M12 15V4m0 0L7.5 8.5M12 4l4.5 4.5"/><path d="M4 14v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/>',
+    book: '<path d="M4 19.5V5a2 2 0 0 1 2-2h13v16H6.5A2.5 2.5 0 0 0 4 21.5v-2z"/><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H19"/><path d="M9 7h6"/>',
     album: '<rect x="3" y="5" width="14" height="14" rx="2"/><path d="M7 3h12a2 2 0 0 1 2 2v12"/><path d="m3 15 4-4 5 5"/><circle cx="12.5" cy="9.5" r="1.5"/>',
   };
   const svg = (name) => '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">' + icon[name] + '</svg>';
@@ -35,6 +36,7 @@
     { href: '/studio', label: 'Families', icon: 'users', count: sidebar.counts.families, active: cur === '/studio' || cur.startsWith('/studio/clients') || cur.startsWith('/studio/families') },
     { href: '/studio/upload', label: 'Upload photos', icon: 'upload', active: cur === '/studio/upload' },
     { href: '/studio/albums', label: 'Albums', icon: 'album', count: sidebar.counts.albums, active: cur.startsWith('/studio/albums') },
+    { href: '/studio/journals', label: 'Journals', icon: 'book', count: sidebar.counts.journals, active: cur.startsWith('/studio/journals') },
   ] : [
     { href: '/admin', label: 'Photographers', icon: 'camera', count: sidebar.counts.photographers, active: cur === '/admin' || cur.startsWith('/admin/photographers') },
     { href: '/admin/parents', label: 'Parents', icon: 'users', count: sidebar.counts.parents, active: cur.startsWith('/admin/parents') },

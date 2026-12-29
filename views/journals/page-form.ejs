@@ -1,8 +1,8 @@
 <%- include('../partials/head') %>
-<p class="crumbs"><a href="/journals/<%= journal.id %>">← <%= journal.title %></a></p>
+<p class="crumbs"><a href="<%= jv.base %>/<%= journal.id %>">← <%= journal.title %></a></p>
 <h1><%= page.id ? 'Edit page' : 'New page' %></h1>
 <% if (error) { %><div class="flash flash-error"><%= error %></div><% } %>
-<form method="post" action="/journals/<%= journal.id %>/pages<%= page.id ? '/' + page.id : '' %>" class="form page-form">
+<form method="post" action="<%= jv.base %>/<%= journal.id %>/pages<%= page.id ? '/' + page.id : '' %>" class="form page-form">
   <input type="hidden" name="_csrf" value="<%= csrfToken %>">
   <div class="card page-fields">
     <label>Title <input name="title" value="<%= page.title %>" maxlength="120" placeholder="e.g. First time at the beach"></label>
@@ -12,7 +12,7 @@
     </label>
     <div class="form-actions">
       <button class="btn">Save page</button>
-      <a class="btn btn-ghost" href="/journals/<%= journal.id %>">Cancel</a>
+      <a class="btn btn-ghost" href="<%= jv.base %>/<%= journal.id %>">Cancel</a>
     </div>
   </div>
 
@@ -24,7 +24,11 @@
       <% } %>
     </div>
     <% if (!library.length) { %>
-      <p class="muted">Your library is empty. <a href="/photos/upload">Upload photos</a> first, then come back to add them here.</p>
+      <% if (jv.studio) { %>
+        <p class="muted">This family has no photos yet. <a href="/studio/upload">Upload photos</a> first, then come back to add them here.</p>
+      <% } else { %>
+        <p class="muted">Your library is empty. <a href="/photos/upload">Upload photos</a> first, then come back to add them here.</p>
+      <% } %>
     <% } %>
     <div class="picker-grid">
       <% const ordered = selected.map(id => library.find(p => p.id === id)).filter(Boolean).concat(library.filter(p => !selected.includes(p.id))); %>

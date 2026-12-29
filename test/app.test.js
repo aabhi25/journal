@@ -488,6 +488,85 @@ test('albums: add more photos to an existing album, and rename it', async () => 
   assert.equal((await other.post(`/studio/albums/${albumId}/more`, {})).status, 404);
 });
 
+test('journals: a photographer makes one from an album, edits it, and sends it to the family', async () => {
+  const family = new Client();
+  const mobile = uniquePhone();
+  await family.registerParent({ name: 'Surbhi', phone: mobile });
+  await family.get('/children/new');
+  const childId = Number((await family.post('/children', { name: 'Tvesha', birthdate: '2026-12-01' })).location.split('/').pop());
+
+  const studio = await staff('photographer');
+  await studio.get('/studio/upload');
+  const up = await studio.upload('/studio/upload', { client: mobile, caption: 'Newborn shoot', child_id: String(childId) },
+    [photo('a.jpg'), photo('b.jpg'), photo('c.jpg')]);
+  const albumId = Number(up.location.split('/').pop());
+  assert.match((await studio.get(up.location)).text, new RegExp(`href="/studio/journals/new\\?album=${albumId}"`));
+  assert.match((await studio.get('/studio')).text, /href="\/studio\/journals"/, 'Journals is in the sidebar');
+
+  // Make it: the album's photos are laid out as pages, the child comes from the tags.
+  const form = await studio.get(`/studio/journals/new?album=${albumId}`);
+  assert.match(form.text, new RegExp(`<option value="${albumId}" selected>Newborn shoot`));
+  const made = await studio.post('/studio/journals', { album_id: String(albumId), start: 'layout', title: '', theme: 'classic', pattern: 'plain' });
+  const jid = Number(made.location.split('/').pop());
+  const draft = ctx.db.prepare('SELECT * FROM journals WHERE id = ?').get(jid);
+  assert.equal(draft.title, 'Newborn shoot');
+  assert.equal(draft.child_id, childId);
+  assert.equal(draft.sent_at, null);
+  assert.ok(ctx.db.prepare('SELECT COUNT(*) n FROM journal_pages WHERE journal_id = ?').get(jid).n >= 1);
+  const editorPage = await studio.get(made.location);
+  assert.match(editorPage.text, /Draft for <strong>Surbhi<\/strong>/);
+  assert.match(editorPage.text, /Send to family/);
+  assert.match(editorPage.text, /action="\/studio\/journals\/\d+\/pages\/\d+\/move"/, 'the editor links stay in the studio');
+
+  // Pages can use the family's photos, never someone else's.
+  const foreign = new Client();
+  await foreign.registerParent({ name: 'Nope', phone: uniquePhone() });
+  await foreign.get('/photos/upload');
+  await foreign.upload('/photos/upload', {}, [photo('x.jpg')]);
+  const foreignPhoto = ctx.db.prepare('SELECT MAX(id) id FROM photos WHERE parent_id = (SELECT id FROM users WHERE name = ?)').get('Nope').id;
+  const familyPhoto = ctx.db.prepare('SELECT id FROM photos WHERE album_id = ? ORDER BY id DESC').get(albumId).id;
+  await studio.get(`/studio/journals/${jid}/pages/new`);
+  await studio.post(`/studio/journals/${jid}/pages`, { title: 'Home', body: 'First day home.', photo_ids: [String(familyPhoto), String(foreignPhoto)] });
+  const last = ctx.db.prepare('SELECT id FROM journal_pages WHERE journal_id = ? ORDER BY position DESC').get(jid).id;
+  assert.deepEqual(ctx.db.prepare('SELECT photo_id FROM journal_page_photos WHERE page_id = ?').all(last).map((r) => r.photo_id), [familyPhoto]);
+
+  // Until it is sent, only the photographer sees it.
+  assert.doesNotMatch((await family.get('/journals')).text, /Newborn shoot/);
+  assert.equal((await family.get(`/journals/${jid}`)).status, 404);
+  const rival = await staff('photographer');
+  await rival.get('/studio');
+  assert.equal((await rival.get(`/studio/journals/${jid}`)).status, 404);
+  assert.equal((await rival.post(`/studio/journals/${jid}/send`, {})).status, 404);
+
+  // Send: it becomes the family's, a gift they can edit; the photographer can only read it.
+  await studio.get(`/studio/journals/${jid}`);
+  assert.equal((await studio.post(`/studio/journals/${jid}/send`, {})).location, '/studio/journals');
+  const sent = ctx.db.prepare('SELECT parent_id, sent_at FROM journals WHERE id = ?').get(jid);
+  assert.equal(sent.parent_id, ctx.db.prepare('SELECT id FROM users WHERE phone = ?').get(`+91${mobile}`).id);
+  assert.ok(sent.sent_at);
+  assert.match((await family.get('/journals')).text, /Newborn shoot[\s\S]*A gift from/);
+  assert.match((await family.get(`/journals/${jid}`)).text, /A gift from <strong>/);
+  assert.equal((await family.get(`/journals/${jid}/read`)).status, 200);
+  await family.get(`/journals/${jid}`);
+  await family.post(`/journals/${jid}`, { title: 'Tvesha’s first days', theme: 'classic', pattern: 'plain' });
+  assert.equal(ctx.db.prepare('SELECT title FROM journals WHERE id = ?').get(jid).title, 'Tvesha’s first days');
+
+  assert.equal((await studio.get(`/studio/journals/${jid}`)).status, 404, 'no more editing after sending');
+  const readOnly = await studio.get(`/studio/journals/${jid}/read`);
+  assert.equal(readOnly.status, 200);
+  assert.doesNotMatch(readOnly.text, /Edit book/);
+  assert.match((await studio.get('/studio/journals')).text, /Sent to families[\s\S]*Tvesha’s first days/);
+
+  // A family without an account can't be sent one yet.
+  const nobody = uniquePhone();
+  await studio.get('/studio/upload');
+  const up2 = await studio.upload('/studio/upload', { client: nobody, caption: 'Pending' }, [photo('d.jpg')]);
+  const j2 = (await studio.post('/studio/journals', { album_id: up2.location.split('/').pop(), start: 'empty' })).location;
+  assert.match((await studio.get(j2)).text, /doesn’t have an account yet/);
+  assert.equal((await studio.post(`${j2}/send`, {})).location, j2);
+  assert.equal(ctx.db.prepare('SELECT sent_at FROM journals WHERE id = ?').get(Number(j2.split('/').pop())).sent_at, null);
+});
+
 test('parents sign up with a mobile number and receive photos waiting for it; sign-up can be turned off', async () => {
   const studio = await staff('photographer');
   const mobile = uniquePhone();

@@ -1,13 +1,15 @@
 <%- include('../partials/head') %>
-<p class="crumbs"><a href="/journals">← Memory books</a></p>
+<p class="crumbs"><a href="<%= jv.listUrl %>">← <%= jv.listLabel %></a></p>
 <div class="page-head">
   <div>
     <h1><%= journal.title %></h1>
     <p class="muted"><% if (journal.subtitle) { %><%= journal.subtitle %> · <% } %><%= pages.length %> page<%= pages.length === 1 ? '' : 's' %><% if (journal.child_name) { %> · <%= journal.child_name %><% } %></p>
+    <% if (jv.studio && family) { %><p class="gift-note">Draft for <strong><%= family.name %></strong> · only you can see it until you send it</p><% } %>
+    <% if (!jv.studio && journal.gift_from) { %><p class="gift-note">A gift from <strong><%= journal.gift_from %></strong> · it’s yours to change and add to</p><% } %>
   </div>
   <div class="actions">
-    <a class="btn btn-ghost" href="/journals/<%= journal.id %>/read">Read book</a>
-    <a class="btn" href="/journals/<%= journal.id %>/pages/new">Add page</a>
+    <a class="btn btn-ghost" href="<%= jv.base %>/<%= journal.id %>/read">Read book</a>
+    <a class="btn" href="<%= jv.base %>/<%= journal.id %>/pages/new">Add page</a>
   </div>
 </div>
 
@@ -16,7 +18,7 @@
     <% if (!pages.length) { %>
       <div class="empty">
         <p>This book has no pages yet. Each page can hold a few photos and the story behind them.</p>
-        <a class="btn" href="/journals/<%= journal.id %>/pages/new">Add the first page</a>
+        <a class="btn" href="<%= jv.base %>/<%= journal.id %>/pages/new">Add the first page</a>
       </div>
     <% } %>
     <% pages.forEach(function (pg, i) { %>
@@ -32,18 +34,33 @@
           <% if (pg.body) { %><span class="excerpt"><%= pg.body.slice(0, 140) %><%= pg.body.length > 140 ? '…' : '' %></span><% } %>
         </div>
         <div class="page-actions">
-          <form method="post" action="/journals/<%= journal.id %>/pages/<%= pg.id %>/move"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><input type="hidden" name="dir" value="up"><button class="icon-btn" title="Move up" aria-label="Move page up" <%= i === 0 ? 'disabled' : '' %>>↑</button></form>
-          <form method="post" action="/journals/<%= journal.id %>/pages/<%= pg.id %>/move"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><input type="hidden" name="dir" value="down"><button class="icon-btn" title="Move down" aria-label="Move page down" <%= i === pages.length - 1 ? 'disabled' : '' %>>↓</button></form>
-          <a class="btn btn-ghost btn-small" href="/journals/<%= journal.id %>/pages/<%= pg.id %>/edit">Edit</a>
-          <form method="post" action="/journals/<%= journal.id %>/pages/<%= pg.id %>/delete" data-confirm="Remove this page? The photos stay in your library."><input type="hidden" name="_csrf" value="<%= csrfToken %>"><button class="icon-btn danger" title="Remove page" aria-label="Remove page">✕</button></form>
+          <form method="post" action="<%= jv.base %>/<%= journal.id %>/pages/<%= pg.id %>/move"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><input type="hidden" name="dir" value="up"><button class="icon-btn" title="Move up" aria-label="Move page up" <%= i === 0 ? 'disabled' : '' %>>↑</button></form>
+          <form method="post" action="<%= jv.base %>/<%= journal.id %>/pages/<%= pg.id %>/move"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><input type="hidden" name="dir" value="down"><button class="icon-btn" title="Move down" aria-label="Move page down" <%= i === pages.length - 1 ? 'disabled' : '' %>>↓</button></form>
+          <a class="btn btn-ghost btn-small" href="<%= jv.base %>/<%= journal.id %>/pages/<%= pg.id %>/edit">Edit</a>
+          <form method="post" action="<%= jv.base %>/<%= journal.id %>/pages/<%= pg.id %>/delete" data-confirm="Remove this page? <%= jv.studio ? 'The photos stay in the album.' : 'The photos stay in your library.' %>"><input type="hidden" name="_csrf" value="<%= csrfToken %>"><button class="icon-btn danger" title="Remove page" aria-label="Remove page">✕</button></form>
         </div>
       </article>
     <% }) %>
-    <% if (pages.length) { %><a class="add-page" href="/journals/<%= journal.id %>/pages/new">+ Add another page</a><% } %>
+    <% if (pages.length) { %><a class="add-page" href="<%= jv.base %>/<%= journal.id %>/pages/new">+ Add another page</a><% } %>
   </section>
 
   <aside class="editor-side">
-    <form method="post" action="/journals/<%= journal.id %>" class="form card">
+    <% if (jv.studio && family) { %>
+      <section class="card send-card">
+        <h3>Send to <%= family.name %></h3>
+        <% if (family.parent) { %>
+          <p class="muted small">It appears in their Memory books as a gift from you. From then on it’s theirs to edit and add to, and you can still read it.</p>
+          <form method="post" action="<%= jv.base %>/<%= journal.id %>/send" data-confirm="Send “<%= journal.title %>” to <%= family.name %>? After sending, it’s theirs and you can no longer change it.">
+            <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+            <button class="btn" <%= pages.length ? '' : 'disabled' %>>Send to family</button>
+          </form>
+          <% if (!pages.length) { %><p class="muted small">Add at least one page first.</p><% } %>
+        <% } else { %>
+          <p class="muted small"><%= family.name %> doesn’t have an account yet. <a href="/studio?for=<%= encodeURIComponent(family.ident) %>">Create their account</a>, then send the journal.</p>
+        <% } %>
+      </section>
+    <% } %>
+    <form method="post" action="<%= jv.base %>/<%= journal.id %>" class="form card">
       <h3>Book details</h3>
       <input type="hidden" name="_csrf" value="<%= csrfToken %>">
       <label>Title <input name="title" value="<%= journal.title %>" maxlength="120" required></label>
@@ -66,9 +83,9 @@
       </fieldset>
       <button class="btn btn-small">Save details</button>
     </form>
-    <form method="post" action="/journals/<%= journal.id %>/delete" class="danger-zone" data-confirm="Delete “<%= journal.title %>” and all its pages? Your photos stay in your library.">
+    <form method="post" action="<%= jv.base %>/<%= journal.id %>/delete" class="danger-zone" data-confirm="Delete “<%= journal.title %>” and all its pages? <%= jv.studio ? 'The photos stay in the album.' : 'Your photos stay in your library.' %>">
       <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-      <button class="btn btn-danger-ghost btn-small">Delete this book</button>
+      <button class="btn btn-danger-ghost btn-small"><%= jv.studio ? 'Delete this draft' : 'Delete this book' %></button>
     </form>
   </aside>
 </div>

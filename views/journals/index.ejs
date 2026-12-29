@@ -20,6 +20,7 @@
           <span class="book-title"><%= j.title %></span>
         </a>
         <span class="muted small"><%= j.page_count %> page<%= j.page_count === 1 ? '' : 's' %><% if (j.child_name) { %> · <%= j.child_name %><% } %></span>
+        <% if (j.gift_from) { %><span class="gift-tag">A gift from <%= j.gift_from %></span><% } %>
         <span class="book-links"><a href="/journals/<%= j.id %>/read">Read</a> · <a href="/journals/<%= j.id %>">Edit</a></span>
       </div>
     <% }) %>

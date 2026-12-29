@@ -213,6 +213,17 @@ const MIGRATIONS = [
         AND EXISTS (SELECT 1 FROM albums a WHERE a.id = photos.album_id AND (photos.caption = a.title OR photos.caption = a.caption));
     `);
   },
+  // 10: photographers make journals from an album and send them to the family.
+  //     A draft belongs to the photographer (parent_id = made_by); sending hands it to the family's account.
+  (db) => {
+    db.exec(`
+      ALTER TABLE journals ADD COLUMN made_by INTEGER REFERENCES users(id) ON DELETE SET NULL;
+      ALTER TABLE journals ADD COLUMN assigned_to TEXT COLLATE NOCASE;
+      ALTER TABLE journals ADD COLUMN album_id INTEGER REFERENCES albums(id) ON DELETE SET NULL;
+      ALTER TABLE journals ADD COLUMN sent_at TEXT;
+      CREATE INDEX idx_journals_made_by ON journals (made_by, sent_at);
+    `);
+  },
 ];
 
 function migrate(db) {

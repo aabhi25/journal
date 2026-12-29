@@ -1,0 +1,76 @@
+<%- include('../partials/head') %>
+<p class="crumbs"><a href="/studio/journals">← Journals</a></p>
+<div class="page-head">
+  <div>
+    <h1>Make a journal</h1>
+    <p class="muted">Start from one of your albums. You can change every page before you send it to the family.</p>
+  </div>
+</div>
+<% if (error) { %><div class="flash flash-error"><%= error %></div><% } %>
+
+<% if (!albums.length) { %>
+  <div class="empty">
+    <p>Journals are made from an album. Upload a family’s photos first.</p>
+    <a class="btn" href="/studio/upload">Upload photos</a>
+  </div>
+<% } else { %>
+<form method="post" action="/studio/journals" class="form upload-flow" data-make-journal>
+  <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+
+  <section class="card flow-card">
+    <div class="flow-head"><span class="step-num">1</span><h2>Which album?</h2></div>
+    <label>Album
+      <select name="album_id" required>
+        <option value="" <%= form.album_id ? '' : 'selected' %> disabled>Choose an album</option>
+        <% albums.forEach(function (a) { %>
+          <option value="<%= a.id %>" <%= form.album_id === a.id ? 'selected' : '' %>><%= a.title %> · <%= a.familyName %> · <%= a.photo_count %> photo<%= a.photo_count === 1 ? '' : 's' %></option>
+        <% }) %>
+      </select>
+    </label>
+    <p class="muted small">Up to <%= maxPhotos %> photos are picked from across the album and arranged by date. You can swap any photo on any page afterwards, using any of the family’s photos.</p>
+  </section>
+
+  <section class="card flow-card">
+    <div class="flow-head"><span class="step-num">2</span><h2>How should we start?</h2></div>
+    <div class="start-options">
+      <% if (aiOn) { %>
+        <label class="start-opt"><input type="radio" name="start" value="ai" <%= form.start === 'ai' ? 'checked' : '' %>>
+          <span><strong>Write it with AI</strong><span class="muted small">Pages are laid out and each gets a title and a short story to edit.</span></span></label>
+      <% } %>
+      <label class="start-opt"><input type="radio" name="start" value="layout" <%= form.start === 'layout' ? 'checked' : '' %>>
+        <span><strong>Lay out the photos</strong><span class="muted small">Pages are laid out by date. You write the words.</span></span></label>
+      <label class="start-opt"><input type="radio" name="start" value="empty" <%= form.start === 'empty' ? 'checked' : '' %>>
+        <span><strong>Start with an empty book</strong><span class="muted small">Add each page and its photos yourself.</span></span></label>
+    </div>
+    <% if (aiOn) { %>
+      <label data-ai-only>What is it about? <span class="opt">optional, helps AI with the title and tone</span>
+        <input name="about" value="<%= form.about %>" maxlength="200" placeholder="e.g. Tvesha’s newborn shoot">
+      </label>
+      <p class="muted small" data-ai-only>The chosen photos are sent to <%= providerLabel %> to write the text. They are not made public.</p>
+    <% } %>
+  </section>
+
+  <section class="card flow-card">
+    <div class="flow-head"><span class="step-num">3</span><h2>Title and look</h2></div>
+    <div class="row-2">
+      <label>Title <span class="opt">optional, the album name if left empty</span><input name="title" value="<%= form.title %>" maxlength="120"></label>
+      <label>Subtitle <span class="opt">optional</span><input name="subtitle" value="<%= form.subtitle %>" maxlength="200"></label>
+    </div>
+    <%- include('../partials/theme-picker', { current: form.theme, pattern: form.pattern }) %>
+  </section>
+
+  <div class="flow-submit">
+    <p class="muted small">Only you can see the journal until you send it to the family.</p>
+    <button class="btn" data-submit>Make the journal</button>
+  </div>
+</form>
+
+<div class="ai-writing" data-ai-writing hidden>
+  <div class="ai-writing-card" role="status" aria-live="polite">
+    <span class="ai-orb" aria-hidden="true"></span>
+    <p class="ai-writing-title">Writing the journal…</p>
+    <p class="muted small" data-ai-writing-step>Looking at the photos</p>
+  </div>
+</div>
+<% } %>
+<%- include('../partials/foot') %>

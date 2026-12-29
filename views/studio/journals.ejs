@@ -1,0 +1,38 @@
+<%- include('../partials/head') %>
+<div class="page-head">
+  <div>
+    <h1>Journals</h1>
+    <p class="muted">Make a journal from an album, write the words (or let AI draft them), then send it to the family as a gift.</p>
+  </div>
+  <div class="actions"><a class="btn" href="/studio/journals/new">Make a journal</a></div>
+</div>
+<% const drafts = journals.filter(j => !j.sent_at); const sent = journals.filter(j => j.sent_at); %>
+<% if (!journals.length) { %>
+  <div class="empty">
+    <p>No journals yet. Pick one of your albums and we’ll lay its photos out as pages for you to finish.</p>
+    <a class="btn" href="/studio/journals/new">Make your first journal</a>
+  </div>
+<% } %>
+<% [['Drafts', drafts], ['Sent to families', sent]].forEach(function (group) { if (!group[1].length) return; %>
+  <h2 class="section-title"><%= group[0] %> <span class="muted count-note"><%= group[1].length %></span></h2>
+  <div class="book-cards">
+    <% group[1].forEach(function (j) { const href = j.sent_at ? `/studio/journals/${j.id}/read` : `/studio/journals/${j.id}`; %>
+      <div class="book-card theme-<%= j.theme %> pattern-<%= j.pattern %>">
+        <a class="book-cover" href="<%= href %>"><span class="pattern" aria-hidden="true"></span>
+          <% if (j.cover_id) { %><img src="/media/<%= j.cover_id %>/thumb" alt=""><% } %>
+          <span class="book-title"><%= j.title %></span>
+        </a>
+        <span class="small"><strong><%= j.family.name %></strong></span>
+        <span class="muted small"><%= j.page_count %> page<%= j.page_count === 1 ? '' : 's' %><% if (j.album_title) { %> · from “<%= j.album_title %>”<% } %></span>
+        <% if (j.sent_at) { %>
+          <span class="pill pill-ok">Sent <%= formatDate(j.sent_at, 'short') %></span>
+          <span class="book-links"><a href="<%= href %>">Read</a></span>
+        <% } else { %>
+          <span class="pill">Draft</span>
+          <span class="book-links"><a href="/studio/journals/<%= j.id %>">Edit</a> · <a href="/studio/journals/<%= j.id %>/read">Preview</a></span>
+        <% } %>
+      </div>
+    <% }) %>
+  </div>
+<% }) %>
+<%- include('../partials/foot') %>
