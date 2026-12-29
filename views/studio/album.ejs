@@ -51,9 +51,9 @@
   <h2>Photos in this album</h2>
   <a href="/studio/clients/<%= encodeURIComponent(family) %>">Edit photos</a>
 </div>
-<div class="album-grid">
+<div class="album-grid" data-lightbox>
   <% photos.forEach(function (p) { %>
-    <a href="/media/<%= p.id %>/display" target="_blank" rel="noopener"><img src="/media/<%= p.id %>/thumb" alt="<%= p.caption || 'Photo' %>" loading="lazy"></a>
+    <a href="/media/<%= p.id %>/display" target="_blank" rel="noopener" data-full="/media/<%= p.id %>/display" data-download="/media/<%= p.id %>/original?download=1" data-caption="<%= p.caption || '' %>"><img src="/media/<%= p.id %>/thumb" alt="<%= p.caption || 'Photo' %>" loading="lazy"></a>
   <% }) %>
 </div>
 <%- include('../partials/foot') %>

@@ -13,10 +13,10 @@
   </div>
 </div>
 
-<div class="family-album">
+<div class="family-album" data-lightbox>
   <% photos.forEach(function (p) { %>
     <figure class="family-photo">
-      <a href="/photos/<%= p.id %>"><img src="/media/<%= p.id %>/display" alt="<%= p.caption || 'Photo' %>" loading="lazy"></a>
+      <a href="/photos/<%= p.id %>" data-full="/media/<%= p.id %>/display" data-download="/media/<%= p.id %>/original?download=1" data-caption="<%= p.caption || '' %>"><img src="/media/<%= p.id %>/display" alt="<%= p.caption || 'Photo' %>" loading="lazy"></a>
       <a class="photo-download" href="/media/<%= p.id %>/original?download=1" aria-label="Download this photo" title="Download">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0 4.5-4.5M12 15l-4.5-4.5"/><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg>
       </a>

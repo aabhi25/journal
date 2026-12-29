@@ -38,10 +38,10 @@
 <% } %>
 <% if (!photos.length) { %><div class="empty"><p>No photos yet.</p><a class="btn" href="/studio/upload?client=<%= encodeURIComponent(identifier) %>">Upload photos for <%= parent ? parent.name : formatPhone(identifier) %></a></div><% } else { %><h2 class="section-title">All photos</h2><% } %>
 
-<div class="studio-photos">
+<div class="studio-photos" data-lightbox>
   <% photos.forEach(function (p) { %>
     <article class="studio-photo card">
-      <a href="/media/<%= p.id %>/display" target="_blank" rel="noopener"><img src="/media/<%= p.id %>/thumb" alt="<%= p.caption || 'Photo' %>" loading="lazy"></a>
+      <a href="/media/<%= p.id %>/display" target="_blank" rel="noopener" data-full="/media/<%= p.id %>/display" data-download="/media/<%= p.id %>/original?download=1" data-caption="<%= p.caption || '' %>"><img src="/media/<%= p.id %>/thumb" alt="<%= p.caption || 'Photo' %>" loading="lazy"></a>
       <div class="studio-meta">
         <span class="small"><%= p.child_name || 'Not tagged' %><% if (p.taken_on) { %> · <%= formatDate(p.taken_on, 'short') %><% } %></span>
         <span class="small <%= p.seen ? 'ok' : 'muted' %>"><%= p.seen ? '✓ Viewed' : 'Not viewed yet' %></span>

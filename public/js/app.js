@@ -545,6 +545,93 @@
     });
   }
 
+  // ----- Photo viewer: click a photo in an album to see it full screen, then move with arrows, keys or a swipe -----
+  const galleries = $$('[data-lightbox]');
+  if (galleries.length && window.HTMLDialogElement) {
+    const ico = (d) => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
+    const box = document.createElement('dialog');
+    box.className = 'lightbox';
+    box.setAttribute('aria-label', 'Photo viewer');
+    box.innerHTML = `
+      <div class="lb-top">
+        <span class="lb-count" aria-live="polite"></span>
+        <div class="lb-tools">
+          <a class="lb-btn lb-download" download title="Download the original" aria-label="Download the original">${ico('<path d="M12 4v11m0 0 4.5-4.5M12 15l-4.5-4.5"/><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/>')}</a>
+          <button type="button" class="lb-btn lb-close" title="Close (Esc)" aria-label="Close">${ico('<path d="M6 6l12 12M18 6L6 18"/>')}</button>
+        </div>
+      </div>
+      <div class="lb-stage">
+        <button type="button" class="lb-nav lb-prev" aria-label="Previous photo">${ico('<path d="M15 5l-7 7 7 7"/>')}</button>
+        <img class="lb-img" alt="">
+        <span class="lb-spinner" aria-hidden="true"></span>
+        <button type="button" class="lb-nav lb-next" aria-label="Next photo">${ico('<path d="M9 5l7 7-7 7"/>')}</button>
+      </div>
+      <p class="lb-caption"></p>`;
+    document.body.append(box);
+    const img = $('.lb-img', box);
+    const count = $('.lb-count', box);
+    const caption = $('.lb-caption', box);
+    const download = $('.lb-download', box);
+    const prev = $('.lb-prev', box);
+    const next = $('.lb-next', box);
+    let items = [];
+    let index = 0;
+
+    const preload = (i) => { if (items[i]) { const im = new Image(); im.src = items[i].dataset.full; } };
+    const show = (i) => {
+      index = (i + items.length) % items.length;
+      const link = items[index];
+      const thumb = $('img', link);
+      box.classList.add('loading');
+      img.onload = () => box.classList.remove('loading');
+      img.onerror = () => box.classList.remove('loading');
+      img.alt = thumb ? thumb.alt : 'Photo';
+      img.src = link.dataset.full;
+      count.textContent = items.length > 1 ? `${index + 1} of ${items.length}` : '';
+      caption.textContent = link.dataset.caption || '';
+      caption.hidden = !link.dataset.caption;
+      download.hidden = !link.dataset.download;
+      if (link.dataset.download) download.href = link.dataset.download;
+      prev.hidden = next.hidden = items.length < 2;
+      preload(index + 1);
+      preload(index - 1);
+    };
+    const close = () => { if (box.open) box.close(); };
+    box.addEventListener('close', () => { document.documentElement.classList.remove('lb-open'); img.removeAttribute('src'); });
+
+    galleries.forEach((gallery) => gallery.addEventListener('click', (e) => {
+      const link = e.target.closest('[data-full]');
+      if (!link || e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
+      e.preventDefault();
+      items = $$('[data-full]', gallery);
+      document.documentElement.classList.add('lb-open');
+      box.showModal();
+      show(items.indexOf(link));
+      $('.lb-close', box).focus({ preventScroll: true });
+    }));
+
+    prev.addEventListener('click', () => show(index - 1));
+    next.addEventListener('click', () => show(index + 1));
+    $('.lb-close', box).addEventListener('click', close);
+    // A click on the dark area around the photo closes it.
+    box.addEventListener('click', (e) => { if (e.target === box || e.target.classList.contains('lb-stage')) close(); });
+    box.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowLeft') { e.preventDefault(); show(index - 1); }
+      if (e.key === 'ArrowRight') { e.preventDefault(); show(index + 1); }
+    });
+
+    // Swipe left or right on a phone or tablet.
+    let touch = null;
+    box.addEventListener('touchstart', (e) => { if (e.touches.length === 1) touch = { x: e.touches[0].clientX, y: e.touches[0].clientY }; }, { passive: true });
+    box.addEventListener('touchend', (e) => {
+      if (!touch || items.length < 2) return;
+      const dx = e.changedTouches[0].clientX - touch.x;
+      const dy = e.changedTouches[0].clientY - touch.y;
+      touch = null;
+      if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) show(index + (dx < 0 ? 1 : -1));
+    }, { passive: true });
+  }
+
   // Copy-to-clipboard buttons (e.g. sign-in details for a new account).
   $$('[data-copy]').forEach((btn) => btn.addEventListener('click', async () => {
     const target = $(btn.dataset.copy);
