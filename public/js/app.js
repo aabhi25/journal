@@ -4,10 +4,80 @@
   const $ = (sel, root = document) => root.querySelector(sel);
   const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
 
-  // Confirm destructive actions.
+  // ----- The app's own centred pop-up. Never the browser's alert()/confirm() boxes. -----
+  const ICONS = {
+    warn: '<path d="M12 9v4.5M12 17v.01"/><path d="M10.3 3.9 2.6 17.4A2 2 0 0 0 4.3 20.4h15.4a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/>',
+    ask: '<circle cx="12" cy="12" r="9"/><path d="M9.6 9.3a2.5 2.5 0 0 1 4.8.9c0 1.7-2.4 2.2-2.4 3.6M12 17v.01"/>',
+    info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.8v.01"/>',
+  };
+  let popup = null;
+  const buildPopup = () => {
+    popup = document.createElement('dialog');
+    popup.className = 'dialog popup';
+    popup.setAttribute('role', 'alertdialog');
+    popup.setAttribute('aria-labelledby', 'popup-title');
+    popup.setAttribute('aria-describedby', 'popup-text');
+    popup.innerHTML = '<form method="dialog" class="popup-inner">'
+      + '<span class="popup-icon" aria-hidden="true"><svg viewBox="0 0 24 24"></svg></span>'
+      + '<h2 class="popup-title" id="popup-title"></h2><p class="popup-text" id="popup-text"></p>'
+      + '<div class="popup-actions"><button type="submit" value="cancel" class="btn btn-ghost" data-popup-cancel></button>'
+      + '<button type="submit" value="ok" class="btn" data-popup-ok></button></div></form>';
+    // A click on the dimmed backdrop counts as Cancel.
+    popup.addEventListener('mousedown', (e) => {
+      if (e.target !== popup) return;
+      const r = popup.getBoundingClientRect();
+      if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) popup.close('cancel');
+    });
+    document.body.append(popup);
+  };
+  /**
+   * Show the pop-up; resolves true when the person confirms.
+   * The message's first sentence becomes the heading, the rest the text under it.
+   */
+  const showPopup = ({ message, ok = 'OK', cancel = 'Cancel', danger = false, alertOnly = false }) => new Promise((resolve) => {
+    if (!popup) buildPopup();
+    if (typeof popup.showModal !== 'function') { // very old browsers only
+      resolve(alertOnly ? (window.alert(message), true) : window.confirm(message));
+      return;
+    }
+    const m = String(message).trim().match(/^(.+?[?.!])\s+([\s\S]+)$/);
+    $('.popup-title', popup).textContent = m ? m[1] : message;
+    const text = $('.popup-text', popup);
+    text.textContent = m ? m[2] : '';
+    text.hidden = !m;
+    popup.classList.toggle('is-danger', danger);
+    $('.popup-icon svg', popup).innerHTML = alertOnly ? ICONS.info : (danger ? ICONS.warn : ICONS.ask);
+    const okBtn = $('[data-popup-ok]', popup);
+    const cancelBtn = $('[data-popup-cancel]', popup);
+    okBtn.textContent = ok;
+    okBtn.className = danger ? 'btn btn-danger' : 'btn';
+    cancelBtn.textContent = cancel;
+    cancelBtn.hidden = alertOnly;
+    popup.returnValue = '';
+    popup.addEventListener('close', () => resolve(popup.returnValue === 'ok'), { once: true });
+    popup.showModal();
+    (alertOnly || danger ? (alertOnly ? okBtn : cancelBtn) : okBtn).focus();
+  });
+  const DANGER = /^(delete|remove|turn off)\b/i;
+
+  // Forms marked data-confirm ask first, using the pop-up. The confirm button takes the
+  // wording of the button that was pressed ("Reset password", "Turn off", "Delete"...).
   document.addEventListener('submit', (e) => {
     const form = e.target.closest('form[data-confirm]');
-    if (form && !window.confirm(form.dataset.confirm)) e.preventDefault();
+    if (!form) return;
+    if (form.dataset.confirmed) { delete form.dataset.confirmed; return; }
+    e.preventDefault();
+    const submitter = e.submitter || $('button:not([type=button]), input[type=submit]', form);
+    const pressed = submitter ? (submitter.value && submitter.tagName === 'INPUT' ? submitter.value : submitter.textContent).trim() : '';
+    const message = form.dataset.confirm;
+    const fromMessage = (message.match(/^(Delete|Remove|Turn off|Reset|Create)\b/i) || [])[0];
+    const ok = form.dataset.confirmOk || (pressed && pressed.length <= 24 && /\w/.test(pressed) ? pressed : (fromMessage || 'Continue'));
+    showPopup({ message, ok, danger: DANGER.test(ok) || DANGER.test(message) }).then((yes) => {
+      if (!yes) return;
+      form.dataset.confirmed = '1';
+      if (typeof form.requestSubmit === 'function') form.requestSubmit(submitter && submitter.form === form ? submitter : undefined);
+      else form.submit();
+    });
   });
 
   // Upload fields: previews + drag highlight. The file input covers the drop zone, so dropping works natively.
@@ -144,7 +214,7 @@
     aiForm.addEventListener('submit', (e) => {
       if (!$$('input[name=photo_ids]:checked', aiForm).length) {
         e.preventDefault();
-        window.alert('Choose at least one photo for your book.');
+        showPopup({ message: 'Choose at least one photo for your book. Tap the photos you want, then try again.', alertOnly: true, ok: 'Got it' });
         return;
       }
       const btn = $('[data-submit]', aiForm);

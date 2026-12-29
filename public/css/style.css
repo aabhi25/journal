@@ -896,3 +896,17 @@ html:has(dialog[open]) { overflow: hidden; }
 .dialog-x svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
 .dialog .form { margin-top: 1.1rem; }
 .dialog-actions { display: flex; justify-content: flex-end; gap: .6rem; margin-top: .4rem; }
+
+/* ----- The app's pop-up (replaces the browser's alert/confirm boxes) ----- */
+.popup { width: min(92vw, 400px); padding: 1.9rem 1.6rem 1.4rem; text-align: center; }
+.popup-inner { display: flex; flex-direction: column; align-items: center; margin: 0; }
+.popup-icon { width: 52px; height: 52px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; background: var(--tint); color: var(--ink); margin-bottom: 1rem; }
+.popup-icon svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.popup.is-danger .popup-icon { background: #fff0f1; color: var(--danger); }
+.popup-title { margin: 0; font-size: 1.2rem; line-height: 1.3; letter-spacing: -.015em; text-wrap: balance; }
+.popup-text { margin: .5rem 0 0; color: var(--muted); font-size: .95rem; line-height: 1.5; text-wrap: pretty; }
+.popup-actions { display: flex; gap: .6rem; width: 100%; margin-top: 1.5rem; }
+.popup-actions .btn { flex: 1; justify-content: center; }
+.popup-actions .btn[hidden] { display: none; }
+.btn-danger { background: var(--danger); border-color: var(--danger); color: #fff; }
+.btn-danger:hover { background: color-mix(in srgb, var(--danger) 88%, #000); border-color: transparent; color: #fff; }
