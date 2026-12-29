@@ -20,7 +20,7 @@
   </div>
 </div>
 <% if (albums.length) { %>
-  <h2 class="section-title">Albums</h2>
+  <h2 class="section-title">Albums <span class="muted count-note"><%= albums.length %></span></h2>
   <div class="album-list album-list-compact">
     <% albums.forEach(function (a) { %>
       <article class="album-row">
@@ -36,25 +36,12 @@
     <% }) %>
   </div>
 <% } %>
-<% if (!photos.length) { %><div class="empty"><p>No photos yet.</p><a class="btn" href="/studio/upload?client=<%= encodeURIComponent(identifier) %>">Upload photos for <%= parent ? parent.name : formatPhone(identifier) %></a></div><% } else { %><h2 class="section-title">All photos</h2><% } %>
-
-<div class="studio-photos" data-lightbox>
-  <% photos.forEach(function (p) { %>
-    <article class="studio-photo card" id="photo-<%= p.id %>">
-      <a href="/media/<%= p.id %>/display" target="_blank" rel="noopener" data-full="/media/<%= p.id %>/display" data-download="/media/<%= p.id %>/original?download=1" data-caption="<%= p.caption || '' %>"><img src="/media/<%= p.id %>/thumb" alt="<%= p.caption || 'Photo' %>" loading="lazy"></a>
-      <div class="studio-meta">
-        <span class="small"><%= p.child_name || 'Not tagged' %><% if (p.taken_on) { %> · <%= formatDate(p.taken_on, 'short') %><% } %></span>
-        <span class="small <%= p.seen ? 'ok' : 'muted' %>"><%= p.seen ? '✓ Viewed' : 'Not viewed yet' %></span>
-      </div>
-      <% if (p.caption) { %><p class="small"><%= p.caption %></p><% } %>
-      <a class="btn btn-ghost btn-small photo-edit-btn" href="?edit=<%= p.id %>#photo-<%= p.id %>" data-edit-photo
-         data-id="<%= p.id %>" data-caption="<%= p.caption || '' %>" data-child="<%= p.child_id || '' %>"
-         data-taken="<%= p.taken_on || '' %>" data-deliver="<%= formatPhone(p.assigned_to) %>">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg>Edit
-      </a>
-    </article>
-  <% }) %>
-</div>
-
-<%- include('photo-dialog', { back: '' }) %>
+<% if (!albums.length) { %>
+  <div class="empty">
+    <p>No photos yet. Upload <%= parent ? parent.name.split(' ')[0] + '’s' : 'their' %> photos and they’ll appear here as an album you can share.</p>
+    <a class="btn" href="/studio/upload?client=<%= encodeURIComponent(identifier) %>">Upload photos</a>
+  </div>
+<% } else { %>
+  <p class="muted small">Open an album to view, tag, edit or delete its photos.</p>
+<% } %>
 <%- include('../partials/foot') %>

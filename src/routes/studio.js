@@ -66,6 +66,25 @@ module.exports = function studioRoutes(ctx) {
       (SELECT album_id FROM photos WHERE uploaded_by = ? AND assigned_to = ? AND album_id IS NOT NULL)
       GROUP BY a.id ORDER BY a.created_at DESC, a.id DESC`);
 
+  // Every photo a photographer delivers lives in an album. Photos from before albums existed, or moved here
+  // from another family, are filed into that family's "Earlier photos" album.
+  const loose = db.prepare(`SELECT assigned_to, COUNT(*) AS n, MIN(created_at) AS first FROM photos
+                            WHERE uploaded_by = ? AND source = 'photographer' AND album_id IS NULL GROUP BY assigned_to`);
+  const earlierAlbum = db.prepare(`SELECT id FROM albums WHERE photographer_id = ? AND assigned_to = ? AND title = 'Earlier photos'
+                                   ORDER BY id LIMIT 1`);
+  const insertEarlier = db.prepare(`INSERT INTO albums (token, photographer_id, assigned_to, title, created_at)
+                                    VALUES (?, ?, ?, 'Earlier photos', ?)`);
+  const fileInto = db.prepare(`UPDATE photos SET album_id = ? WHERE uploaded_by = ? AND assigned_to = ?
+                               AND source = 'photographer' AND album_id IS NULL`);
+  const fileLoosePhotos = db.transaction((userId) => {
+    for (const g of loose.all(userId)) {
+      const found = earlierAlbum.get(userId, g.assigned_to);
+      const albumId = found ? found.id
+        : Number(insertEarlier.run(crypto.randomBytes(12).toString('base64url'), userId, g.assigned_to, g.first).lastInsertRowid);
+      fileInto.run(albumId, userId, g.assigned_to);
+    }
+  });
+
   // When a photo moves to another family, the old family must lose every reference to it.
   const detachFromFamily = db.transaction((photoId) => {
     db.prepare('DELETE FROM journal_page_photos WHERE photo_id = ?').run(photoId);
@@ -122,6 +141,7 @@ module.exports = function studioRoutes(ctx) {
   router.use('/studio', (req, res, next) => {
     if (req.user && req.user.role === 'photographer' && !req.user.must_change_password) {
       res.locals.studioShell = true;
+      if (req.method === 'GET') fileLoosePhotos(req.user.id);
       res.locals.sidebar = {
         counts: { families: families(req.user.id).length, albums: q.albumCount.get(req.user.id).n },
       };
@@ -373,6 +393,7 @@ module.exports = function studioRoutes(ctx) {
 
   // ---------- Albums ----------
   router.get('/studio/albums', photographer, (req, res) => {
+    fileLoosePhotos(req.user.id);
     const albums = q.albums.all(req.user.id).map((a) => ({ ...a, url: albumUrl(req, a) }));
     res.render('studio/albums', { title: 'Albums', albums });
   });
@@ -407,6 +428,7 @@ module.exports = function studioRoutes(ctx) {
     const identifier = parent ? accounts.canonical(parent) : ident.value;
     const photos = q.clientPhotos.all(req.user.id, identifier);
     if (!photos.length && !(parent && parent.created_by === req.user.id)) return next();
+    fileLoosePhotos(req.user.id);
     res.render('studio/client', {
       title: parent ? parent.name : identifier,
       identifier,
@@ -414,9 +436,7 @@ module.exports = function studioRoutes(ctx) {
       createdByMe: Boolean(parent && parent.created_by === req.user.id),
       children: parent ? q.childrenOf.all(parent.id) : [],
       albums: q.familyAlbums.all(req.user.id, req.user.id, identifier).map((a) => ({ ...a, url: albumUrl(req, a) })),
-      photos,
-      // ?edit=<id> opens the Edit photo pop-up on load (the link behind the Edit button when scripts are off).
-      editing: photos.find((p) => p.id === Number(req.query.edit)) || null,
+      photoCount: photos.length,
     });
   });
 
@@ -491,6 +511,7 @@ module.exports = function studioRoutes(ctx) {
         seen: moved ? 0 : photo.seen,
       });
     })();
+    if (moved) fileLoosePhotos(req.user.id);
     req.flash('success', moved ? `Photo moved to ${client.parent ? client.parent.name : client.assignedTo}.` : 'Photo updated.');
     const fromAlbum = !moved && backTo(req.body.back);
     res.redirect(fromAlbum ? `${fromAlbum}#photo-${photo.id}` : `${clientUrl(client.assignedTo)}${moved ? '' : `#photo-${photo.id}`}`);

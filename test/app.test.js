@@ -542,8 +542,8 @@ test('moving a photo to another family detaches it from the old one', async () =
   const aPhone = uniquePhone();
   await a.registerParent({ name: 'A', phone: aPhone });
   await studio.get('/studio');
-  await studio.upload('/studio/upload', { client: aPhone }, [photo()]);
-  const pid = (await studio.get(`/studio/clients/${encodeURIComponent(`+91${aPhone}`)}`)).text.match(/id="photo-(\d+)"/)[1];
+  const up = await studio.upload('/studio/upload', { client: aPhone }, [photo()]);
+  const pid = (await studio.get(up.location)).text.match(/name="ids" value="(\d+)"/)[1];
 
   await a.get('/journals/new');
   const jid = (await a.post('/journals', { title: 'Book' })).location.split('/').pop();
@@ -558,6 +558,13 @@ test('moving a photo to another family detaches it from the old one', async () =
   const b = new Client();
   await b.registerParent({ name: 'B', phone: mobile });
   assert.equal((await b.get(`/photos/${pid}`)).status, 200);
+
+  // The moved photo is filed in the new family's "Earlier photos" album; the family page lists albums only.
+  const page = await studio.get(`/studio/clients/${encodeURIComponent(`+91${mobile}`)}`);
+  assert.match(page.text, /Earlier photos/);
+  assert.doesNotMatch(page.text, /All photos/);
+  const album = ctx.db.prepare('SELECT a.title, a.assigned_to FROM photos p JOIN albums a ON a.id = p.album_id WHERE p.id = ?').get(pid);
+  assert.deepEqual(album, { title: 'Earlier photos', assigned_to: `+91${mobile}` });
 });
 
 // ---------- Cloudflare R2 (against a small fake S3 server) ----------
