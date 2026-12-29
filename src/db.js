@@ -173,6 +173,10 @@ const MIGRATIONS = [
       CREATE INDEX contact_messages_status ON contact_messages (status, created_at);
     `);
   },
+  // 6: a pattern for each memory book, chosen alongside its colour theme.
+  (db) => {
+    db.exec(`ALTER TABLE journals ADD COLUMN pattern TEXT NOT NULL DEFAULT 'plain';`);
+  },
 ];
 
 function migrate(db) {

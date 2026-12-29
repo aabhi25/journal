@@ -148,8 +148,20 @@ const THEMES = {
   sage: 'Sage green',
 };
 
+// Patterns printed on the pages and cover, in the theme's accent colour.
+const PATTERNS = {
+  plain: 'Plain',
+  dots: 'Polka dots',
+  gingham: 'Gingham',
+  stripes: 'Pinstripe',
+  hearts: 'Hearts',
+  stars: 'Stars',
+  botanical: 'Botanical',
+  confetti: 'Confetti',
+};
+
 module.exports = {
   formatPhone,
   cleanDate, formatDate, ageOn, ageLine, str, intOrNull, cleanEmail, cleanPhone, cleanUsername, parseIdentifier, tempPassword,
-  safeNext, groupByMonth, THEMES,
+  safeNext, groupByMonth, THEMES, PATTERNS,
 };

@@ -20,7 +20,7 @@
         <% children.forEach(function (c) { %><option value="<%= c.id %>" <%= form.child_id === c.id ? 'selected' : '' %>><%= c.name %></option><% }) %>
       </select>
     </label>
-    <%- include('../partials/theme-picker', { current: form.theme }) %>
+    <%- include('../partials/theme-picker', { current: form.theme, pattern: form.pattern }) %>
     <button class="btn">Create book</button>
   </form>
 </section>

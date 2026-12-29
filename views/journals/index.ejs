@@ -14,8 +14,8 @@
 <% } else { %>
   <div class="book-cards">
     <% journals.forEach(function (j) { %>
-      <div class="book-card theme-<%= j.theme %>">
-        <a class="book-cover" href="/journals/<%= j.id %>/read" title="Read">
+      <div class="book-card theme-<%= j.theme %> pattern-<%= j.pattern %>">
+        <a class="book-cover" href="/journals/<%= j.id %>/read" title="Read"><span class="pattern" aria-hidden="true"></span>
           <% if (j.cover_id) { %><img src="/media/<%= j.cover_id %>/thumb" alt=""><% } %>
           <span class="book-title"><%= j.title %></span>
         </a>

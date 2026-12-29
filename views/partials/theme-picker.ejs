@@ -1,9 +1,26 @@
-<fieldset class="themes">
+<%
+  const curTheme = Object.hasOwn(THEMES, current || '') ? current : 'classic';
+  const curPattern = Object.hasOwn(PATTERNS, typeof pattern === 'string' ? pattern : '') ? pattern : 'plain';
+%>
+<fieldset class="themes style-picker">
   <legend>Book style</legend>
-  <% Object.keys(THEMES).forEach(function (key) { %>
-    <label class="swatch theme-<%= key %>">
-      <input type="radio" name="theme" value="<%= key %>" <%= (current || 'classic') === key ? 'checked' : '' %>>
-      <span class="swatch-chip"></span><span><%= THEMES[key] %></span>
-    </label>
-  <% }) %>
+  <p class="style-label">Colour</p>
+  <div class="style-row">
+    <% Object.keys(THEMES).forEach(function (key) { %>
+      <label class="swatch theme-<%= key %>">
+        <input type="radio" name="theme" value="<%= key %>" <%= curTheme === key ? 'checked' : '' %>>
+        <span class="swatch-chip"></span><span><%= THEMES[key] %></span>
+      </label>
+    <% }) %>
+  </div>
+  <p class="style-label">Pattern</p>
+  <div class="style-row pattern-row">
+    <% Object.keys(PATTERNS).forEach(function (key) { %>
+      <label class="pattern-option pattern-<%= key %>">
+        <input type="radio" name="pattern" value="<%= key %>" <%= curPattern === key ? 'checked' : '' %>>
+        <span class="pattern-tile"><span class="pattern" aria-hidden="true"></span></span>
+        <span class="pattern-name"><%= PATTERNS[key] %></span>
+      </label>
+    <% }) %>
+  </div>
 </fieldset>

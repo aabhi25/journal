@@ -296,14 +296,14 @@
       setTimeout(done, Math.max(ms, TURN) + 400);
     };
     const themeName = $('[data-fb-theme-name]');
-    const swatches = $$('[data-fb-swatch]');
+    const chip = $('[data-fb-chip]');
     const updateUI = () => {
       dots.forEach((d, i) => { d.classList.toggle('on', i === spread); d.setAttribute('aria-current', String(i === spread)); });
       const now = dots[spread];
       if (now && themeName && themeName.textContent !== now.dataset.themeName) {
         themeName.classList.add('swap');
         setTimeout(() => { themeName.textContent = now.dataset.themeName; themeName.classList.remove('swap'); }, reduceMotion ? 0 : 220);
-        swatches.forEach((s) => s.classList.toggle('on', s.dataset.fbSwatch === now.dataset.theme));
+        if (chip) chip.className = 'fb-chip ' + now.dataset.style;
       }
       prevHit.disabled = spread === 0;
     };

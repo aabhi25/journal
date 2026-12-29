@@ -2,7 +2,7 @@
 
 const express = require('express');
 const { requireRole } = require('../middleware');
-const { str, intOrNull, cleanDate, ageOn, formatDate, THEMES } = require('../helpers');
+const { str, intOrNull, cleanDate, ageOn, formatDate, THEMES, PATTERNS } = require('../helpers');
 const { AiError, MAX_PHOTOS, planPages } = require('../ai');
 
 const MAX_PAGE_PHOTOS = 6;
@@ -24,8 +24,8 @@ module.exports = function journalRoutes({ db, storage, ai }) {
                          FROM journals j LEFT JOIN children c ON c.id = j.child_id WHERE j.id = ? AND j.parent_id = ?`),
     children: db.prepare('SELECT id, name FROM children WHERE parent_id = ? ORDER BY birthdate, name'),
     child: db.prepare('SELECT id FROM children WHERE id = ? AND parent_id = ?'),
-    insert: db.prepare('INSERT INTO journals (parent_id, child_id, title, subtitle, theme) VALUES (?, ?, ?, ?, ?)'),
-    update: db.prepare(`UPDATE journals SET title = ?, subtitle = ?, child_id = ?, theme = ?, cover_photo_id = ?,
+    insert: db.prepare('INSERT INTO journals (parent_id, child_id, title, subtitle, theme, pattern) VALUES (?, ?, ?, ?, ?, ?)'),
+    update: db.prepare(`UPDATE journals SET title = ?, subtitle = ?, child_id = ?, theme = ?, pattern = ?, cover_photo_id = ?,
                         updated_at = datetime('now') WHERE id = ?`),
     touch: db.prepare(`UPDATE journals SET updated_at = datetime('now') WHERE id = ?`),
     remove: db.prepare('DELETE FROM journals WHERE id = ?'),
@@ -67,6 +67,7 @@ module.exports = function journalRoutes({ db, storage, ai }) {
     return id && q.child.get(id, req.user.id) ? id : null;
   };
   const themeFor = (raw) => (Object.hasOwn(THEMES, raw) ? raw : 'classic');
+  const patternFor = (raw) => (Object.hasOwn(PATTERNS, raw) ? raw : 'plain');
 
   const savePagePhotos = (pageId, userId, rawIds) => {
     const ids = [].concat(rawIds || []).map(intOrNull).filter(Boolean);
@@ -86,7 +87,7 @@ module.exports = function journalRoutes({ db, storage, ai }) {
     res.render('journals/new', {
       title: 'New memory book',
       children: q.children.all(req.user.id),
-      form: { child_id: intOrNull(req.query.child), theme: 'classic' },
+      form: { child_id: intOrNull(req.query.child), theme: 'classic', pattern: 'plain' },
       error: null,
     });
   });
@@ -97,13 +98,14 @@ module.exports = function journalRoutes({ db, storage, ai }) {
       subtitle: str(req.body.subtitle, 200),
       child_id: childIdFor(req, req.body.child_id),
       theme: themeFor(req.body.theme),
+      pattern: patternFor(req.body.pattern),
     };
     if (!form.title) {
       return res.status(400).render('journals/new', {
         title: 'New memory book', children: q.children.all(req.user.id), form, error: 'Please give your book a title.',
       });
     }
-    const { lastInsertRowid } = q.insert.run(req.user.id, form.child_id, form.title, form.subtitle, form.theme);
+    const { lastInsertRowid } = q.insert.run(req.user.id, form.child_id, form.title, form.subtitle, form.theme, form.pattern);
     req.flash('success', 'Your memory book is ready. Add the first page!');
     res.redirect(`/journals/${lastInsertRowid}`);
   });
@@ -123,7 +125,7 @@ module.exports = function journalRoutes({ db, storage, ai }) {
 
   router.get('/journals/ai', parent, (req, res) => {
     if (!ai.enabled()) return res.redirect('/journals/new');
-    renderAiForm(req, res, { child_id: childIdFor(req, req.query.child), theme: 'classic', about: '', photo_ids: [] }, null);
+    renderAiForm(req, res, { child_id: childIdFor(req, req.query.child), theme: 'classic', pattern: 'plain', about: '', photo_ids: [] }, null);
   });
 
   router.post('/journals/ai', parent, async (req, res, next) => {
@@ -131,6 +133,7 @@ module.exports = function journalRoutes({ db, storage, ai }) {
     const form = {
       child_id: childIdFor(req, req.body.child_id),
       theme: themeFor(req.body.theme),
+      pattern: patternFor(req.body.pattern),
       about: str(req.body.about, 200),
       photo_ids: [...new Set([].concat(req.body.photo_ids || []).map(intOrNull).filter(Boolean))],
     };
@@ -163,7 +166,7 @@ module.exports = function journalRoutes({ db, storage, ai }) {
       let journalId;
       db.transaction(() => {
         const title = book.title || form.about || (child ? `${child.name}’s memory book` : 'Our memory book');
-        journalId = q.insert.run(req.user.id, form.child_id, title, book.subtitle, form.theme).lastInsertRowid;
+        journalId = q.insert.run(req.user.id, form.child_id, title, book.subtitle, form.theme, form.pattern).lastInsertRowid;
         groups.forEach((g, i) => {
           const pageId = q.insertPage.run(journalId, i + 1, book.pages[i].title, g.date, book.pages[i].story).lastInsertRowid;
           g.photos.forEach((p, k) => q.addPagePhoto.run(pageId, p.id, k));
@@ -223,6 +226,7 @@ module.exports = function journalRoutes({ db, storage, ai }) {
       str(req.body.subtitle, 200),
       childIdFor(req, req.body.child_id),
       themeFor(req.body.theme),
+      patternFor(req.body.pattern),
       coverId && q.ownPhoto.get(coverId, req.user.id) ? coverId : null,
       req.journal.id,
     );

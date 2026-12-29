@@ -840,8 +840,42 @@ a.account-name:hover { color: var(--ink); text-decoration: underline; }
 /* "Theme: Blush pink" under the book, following the page that is open */
 .fb-theme { display: flex; align-items: center; justify-content: center; gap: .7rem; margin: clamp(2.2rem, 5vw, 3rem) 0 0; font-size: .9rem; color: var(--muted); }
 .fb-theme + .fb-controls { margin-top: 1rem; }
-.fb-theme-swatches { display: inline-flex; gap: .55rem; }
-.fb-swatch { width: 16px; height: 16px; border-radius: 50%; background: var(--book-bg); box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .08); transition: transform .4s var(--ease), box-shadow .4s var(--ease); }
-.fb-swatch.on { transform: scale(1.15); box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .08), 0 0 0 2px #fff, 0 0 0 3.5px var(--paper-accent); }
 .fb-theme strong { color: var(--ink); font-weight: 600; display: inline-block; transition: opacity .22s var(--ease), transform .22s var(--ease); }
 .fb-theme strong.swap { opacity: 0; transform: translateY(3px); }
+
+/* ----- Book patterns: drawn in the theme's accent colour, so every pattern works with every colour ----- */
+.pattern { position: absolute; inset: 0; pointer-events: none; border-radius: inherit; background: var(--paper-accent, #b5704f); opacity: var(--pattern-alpha, .2); -webkit-mask: var(--pattern-mask); mask: var(--pattern-mask); }
+.pattern-plain .pattern { display: none; }
+.pattern-dots { --pattern-alpha: .2; --pattern-mask: radial-gradient(circle, #000 2.2px, transparent 2.7px) 0 0 / 24px 24px, radial-gradient(circle, #000 2.2px, transparent 2.7px) 12px 12px / 24px 24px; }
+.pattern-gingham { --pattern-alpha: .16; --pattern-mask: linear-gradient(rgba(0, 0, 0, .5) 50%, transparent 50%) 0 0 / 26px 26px, linear-gradient(90deg, rgba(0, 0, 0, .5) 50%, transparent 50%) 0 0 / 26px 26px; }
+.pattern-stripes { --pattern-alpha: .17; --pattern-mask: repeating-linear-gradient(135deg, #000 0 1.4px, transparent 1.4px 13px); }
+.pattern-hearts { --pattern-alpha: .22; --pattern-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='56' viewBox='0 0 56 56'%3E%3Cpath d='M12 21s-7.5-4.6-9.6-9.3C.9 8.4 3 4.5 6.7 4.5c2.2 0 3.7 1.2 5.3 3.2 1.6-2 3.1-3.2 5.3-3.2 3.7 0 5.8 3.9 4.3 7.2C19.5 16.4 12 21 12 21z' transform='translate(7 6) scale(.6)'/%3E%3Cpath d='M12 21s-7.5-4.6-9.6-9.3C.9 8.4 3 4.5 6.7 4.5c2.2 0 3.7 1.2 5.3 3.2 1.6-2 3.1-3.2 5.3-3.2 3.7 0 5.8 3.9 4.3 7.2C19.5 16.4 12 21 12 21z' transform='translate(35 33) rotate(12 7 7) scale(.5)'/%3E%3C/svg%3E") 0 0 / 56px 56px; }
+.pattern-stars { --pattern-alpha: .26; --pattern-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64' viewBox='0 0 64 64'%3E%3Cpath d='M12 2.5l2.8 6 6.5.7-4.9 4.4 1.4 6.4L12 16.8 6.2 20l1.4-6.4-4.9-4.4 6.5-.7z' transform='translate(6 6) scale(.55)'/%3E%3Cpath d='M12 2.5l2.8 6 6.5.7-4.9 4.4 1.4 6.4L12 16.8 6.2 20l1.4-6.4-4.9-4.4 6.5-.7z' transform='translate(40 36) scale(.42)'/%3E%3Ccircle cx='44' cy='14' r='1.4'/%3E%3Ccircle cx='16' cy='48' r='1.2'/%3E%3Ccircle cx='56' cy='58' r='.9'/%3E%3C/svg%3E") 0 0 / 64px 64px; }
+.pattern-botanical { --pattern-alpha: .24; --pattern-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='72' height='72' viewBox='0 0 72 72'%3E%3Cg transform='translate(18 20) rotate(-28)'%3E%3Cpath d='M0 -12V12' stroke='black' stroke-width='1.1' fill='none'/%3E%3Cellipse cx='-3.4' cy='-4' rx='1.9' ry='3.8' transform='rotate(-38 -3.4 -4)'/%3E%3Cellipse cx='3.4' cy='1' rx='1.9' ry='3.8' transform='rotate(38 3.4 1)'/%3E%3Cellipse cx='-3.4' cy='6' rx='1.9' ry='3.8' transform='rotate(-38 -3.4 6)'/%3E%3Cellipse cx='0' cy='-13' rx='1.7' ry='3.2'/%3E%3C/g%3E%3Cg transform='translate(52 52) rotate(24) scale(.85)'%3E%3Cpath d='M0 -12V12' stroke='black' stroke-width='1.1' fill='none'/%3E%3Cellipse cx='-3.4' cy='-4' rx='1.9' ry='3.8' transform='rotate(-38 -3.4 -4)'/%3E%3Cellipse cx='3.4' cy='1' rx='1.9' ry='3.8' transform='rotate(38 3.4 1)'/%3E%3Cellipse cx='-3.4' cy='6' rx='1.9' ry='3.8' transform='rotate(-38 -3.4 6)'/%3E%3Cellipse cx='0' cy='-13' rx='1.7' ry='3.2'/%3E%3C/g%3E%3Ccircle cx='52' cy='16' r='1.6'/%3E%3Ccircle cx='57' cy='20' r='1'/%3E%3Ccircle cx='14' cy='56' r='1.3'/%3E%3C/svg%3E") 0 0 / 72px 72px; }
+.pattern-confetti { --pattern-alpha: .28; --pattern-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64' viewBox='0 0 64 64'%3E%3Crect x='8' y='9' width='7' height='2.6' rx='1.3' transform='rotate(-30 11.5 10.3)'/%3E%3Ccircle cx='34' cy='8' r='2'/%3E%3Crect x='48' y='18' width='7' height='2.6' rx='1.3' transform='rotate(40 51.5 19.3)'/%3E%3Cpath d='M24 30l3 5h-6z'/%3E%3Ccircle cx='54' cy='42' r='1.6'/%3E%3Crect x='10' y='44' width='7' height='2.6' rx='1.3' transform='rotate(70 13.5 45.3)'/%3E%3Crect x='34' y='52' width='6' height='2.6' rx='1.3' transform='rotate(-15 37 53.3)'/%3E%3Ccircle cx='6' cy='28' r='1.3'/%3E%3Ccircle cx='42' cy='31' r='1.1'/%3E%3C/svg%3E") 0 0 / 64px 64px; }
+
+/* Reader leaves and book covers carry the pattern under their content */
+.leaf { position: relative; isolation: isolate; }
+.book-cover > .pattern { border-radius: 0; }
+
+/* Picker: colour chips, then pattern tiles drawn as little book covers in the chosen colour */
+.style-picker { display: block; }
+.style-label { margin: .35rem 0 .5rem; font-size: .8rem; font-weight: 500; color: var(--muted); }
+.style-row { display: flex; flex-wrap: wrap; gap: .5rem; margin-bottom: .8rem; }
+.pattern-row { display: grid; grid-template-columns: repeat(4, minmax(0, 76px)); gap: .9rem .6rem; }
+.pattern-option { position: relative; display: flex !important; flex-direction: column !important; align-items: center; gap: .4rem !important; cursor: pointer; font-weight: 500 !important; font-size: .74rem !important; color: var(--ink-2); text-align: center; }
+.pattern-option input { position: absolute; opacity: 0; pointer-events: none; }
+.pattern-tile { position: relative; width: 60px; height: 76px; border-radius: 3px 9px 9px 3px; overflow: hidden; background: var(--book-bg); box-shadow: inset 5px 0 0 rgba(0, 0, 0, .06), 0 0 0 1px rgba(0, 0, 0, .06), 0 4px 10px -4px rgba(0, 0, 0, .18); transition: transform .2s var(--ease), box-shadow .2s var(--ease); --book-bg: #f4ead9; --paper-accent: #b5704f; }
+.pattern-option:hover .pattern-tile { transform: translateY(-2px); }
+.pattern-option:has(input:checked) .pattern-tile { box-shadow: inset 5px 0 0 rgba(0, 0, 0, .06), 0 0 0 2px #fff, 0 0 0 3.5px var(--ink); }
+.pattern-option:has(input:checked) .pattern-name { color: var(--ink); font-weight: 600; }
+.pattern-option:has(input:focus-visible) .pattern-tile { outline: 3px solid var(--accent-soft); outline-offset: 5px; }
+.style-picker:has(input[name="theme"][value="classic"]:checked) .pattern-tile { --book-bg: #f4ead9; --book-ink: #4a3b2a; --paper: #fbf6ec; --paper-ink: #3d3326; --paper-accent: #b5704f; }
+.style-picker:has(input[name="theme"][value="blush"]:checked) .pattern-tile { --book-bg: #f6d9d5; --book-ink: #6b3940; --paper: #fdf3f1; --paper-ink: #4b2d31; --paper-accent: #c2566a; }
+.style-picker:has(input[name="theme"][value="sky"]:checked) .pattern-tile { --book-bg: #d6e6f2; --book-ink: #2c4a63; --paper: #f3f8fc; --paper-ink: #24384a; --paper-accent: #3f7ca8; }
+.style-picker:has(input[name="theme"][value="sage"]:checked) .pattern-tile { --book-bg: #dbe8dc; --book-ink: #2f4d3a; --paper: #f4f8f2; --paper-ink: #29392e; --paper-accent: #4f8562; }
+
+/* Homepage flipbook: the theme chip under the book */
+.fb-chip { position: relative; width: 26px; height: 26px; border-radius: 50%; overflow: hidden; background: var(--book-bg); box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .08), 0 0 0 2px #fff, 0 0 0 3.5px var(--paper-accent); transition: background .5s var(--ease), box-shadow .5s var(--ease); }
+.fb-chip .pattern { --pattern-alpha: .5; }
+.fb-face > .pattern { border-radius: 0; }

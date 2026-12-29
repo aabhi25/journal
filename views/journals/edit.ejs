@@ -54,7 +54,7 @@
           <% children.forEach(function (c) { %><option value="<%= c.id %>" <%= journal.child_id === c.id ? 'selected' : '' %>><%= c.name %></option><% }) %>
         </select>
       </label>
-      <%- include('../partials/theme-picker', { current: journal.theme }) %>
+      <%- include('../partials/theme-picker', { current: journal.theme, pattern: journal.pattern }) %>
       <fieldset>
         <legend>Cover photo</legend>
         <div class="cover-picker">

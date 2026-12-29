@@ -330,7 +330,10 @@ test('memory books: pages, photo ownership, ordering and reading', async () => {
   const [foreign] = idsIn((await other.get('/photos')).text);
 
   await parent.get('/journals/new');
-  const jid = (await parent.post('/journals', { title: 'Summer', theme: 'sky' })).location.split('/').pop();
+  const jid = (await parent.post('/journals', { title: 'Summer', theme: 'sky', pattern: 'hearts' })).location.split('/').pop();
+  assert.equal(ctx.db.prepare('SELECT pattern FROM journals WHERE id = ?').get(jid).pattern, 'hearts');
+  const odd = (await parent.post('/journals', { title: 'Odd', theme: 'sky', pattern: 'leopard' })).location.split('/').pop();
+  assert.equal(ctx.db.prepare('SELECT pattern FROM journals WHERE id = ?').get(odd).pattern, 'plain');
   await parent.get(`/journals/${jid}/pages/new`);
   const params = new URLSearchParams({ title: 'Beach', body: 'Sandy toes', memory_date: '2026-07-01' });
   [p1, p2, foreign].forEach((id) => params.append('photo_ids', String(id)));
@@ -338,6 +341,7 @@ test('memory books: pages, photo ownership, ordering and reading', async () => {
   await parent.post(`/journals/${jid}/pages`, { title: 'Second', body: 'Words only' });
 
   const reader = await parent.get(`/journals/${jid}/read`);
+  assert.match(reader.text, /class="reader theme-sky pattern-hearts"/);
   assert.match(reader.text, /leaf-photos n2/, 'only the two own photos were attached');
   assert.doesNotMatch(reader.text, new RegExp(`/media/${foreign}/`));
   assert.ok(reader.text.indexOf('Beach') < reader.text.indexOf('Second'));
@@ -601,7 +605,7 @@ test('AI-written memory books: superadmin connects a provider, parents get a dra
   assert.equal(empty.status, 400);
 
   fakeAi.requests.length = 0;
-  const params = new URLSearchParams({ child_id: childId, theme: 'sage', about: 'Maya’s first year' });
+  const params = new URLSearchParams({ child_id: childId, theme: 'sage', pattern: 'stars', about: 'Maya’s first year' });
   [...ids, foreign].forEach((id) => params.append('photo_ids', String(id)));
   const made = await parent.req('POST', '/journals/ai', { params });
   assert.equal(made.status, 302);
@@ -610,6 +614,7 @@ test('AI-written memory books: superadmin connects a provider, parents get a dra
   assert.equal(journal.title, 'A Little Year');
   assert.equal(journal.subtitle, 'Written with love');
   assert.equal(journal.theme, 'sage');
+  assert.equal(journal.pattern, 'stars');
   assert.equal(journal.cover_photo_id, ids[0]);
   const pages = ctx.db.prepare('SELECT * FROM journal_pages WHERE journal_id = ? ORDER BY position').all(jid);
   assert.deepEqual(pages.map((p) => [p.title, p.body, p.memory_date]), [

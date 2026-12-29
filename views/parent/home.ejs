@@ -53,8 +53,8 @@
   <div class="section-head"><h2>Memory books</h2><a href="/journals">All books</a></div>
   <div class="book-cards">
     <% journals.forEach(function (j) { %>
-      <a class="book-card theme-<%= j.theme %>" href="/journals/<%= j.id %>">
-        <span class="book-cover"><% if (j.cover_photo_id) { %><img src="/media/<%= j.cover_photo_id %>/thumb" alt=""><% } %><span class="book-title"><%= j.title %></span></span>
+      <a class="book-card theme-<%= j.theme %> pattern-<%= j.pattern %>" href="/journals/<%= j.id %>">
+        <span class="book-cover"><span class="pattern" aria-hidden="true"></span><% if (j.cover_photo_id) { %><img src="/media/<%= j.cover_photo_id %>/thumb" alt=""><% } %><span class="book-title"><%= j.title %></span></span>
         <span class="muted small"><%= j.page_count %> page<%= j.page_count === 1 ? '' : 's' %><% if (j.child_name) { %> · <%= j.child_name %><% } %></span>
       </a>
     <% }) %>
