@@ -51,7 +51,7 @@
     <h2 id="add-photographer-title">Add a photographer</h2>
     <button type="button" class="dialog-x" data-close-dialog aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
   </div>
-  <p class="muted small">They sign in at <strong>/studio/login</strong>. That page isn't linked anywhere on the site. A temporary password is created for you to pass on.</p>
+  <p class="muted small">They sign in at <strong>/login</strong> with their mobile number or e-mail, like everyone else. A temporary password is created for you to pass on.</p>
     <% if (error) { %><div class="flash flash-error"><%= error %></div><% } %>
     <form method="post" action="/admin/photographers" class="form">
       <input type="hidden" name="_csrf" value="<%= csrfToken %>">

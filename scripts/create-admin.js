@@ -9,7 +9,7 @@
  *   npm run create-admin -- --email you@example.com [--phone 9876543210] [--name "Your Name"]
  *       prints a temporary password; you choose your own at first sign-in
  *
- * Sign in at /admin/login. For scripted setups, ADMIN_PASSWORD can supply the
+ * Sign in at /login. For scripted setups, ADMIN_PASSWORD can supply the
  * password instead of the prompt. Passwords are never stored in files or code,
  * only as a bcrypt hash in the database.
  */
@@ -120,7 +120,7 @@ async function main() {
     });
     console.log(`Created superadmin ${username || email || phone}.`);
   }
-  console.log('  Sign in at:  /admin/login');
+  console.log('  Sign in at:  /login');
   console.log(`  With:        ${username || email || phone}`);
   if (!ownPassword) console.log(`  Temporary password:  ${password}   (you'll choose your own after signing in)`);
 }

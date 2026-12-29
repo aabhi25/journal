@@ -2,8 +2,8 @@
 
 /**
  * Fill the app with demo data so you can click around:
- *   superadmin    admin@demo.test  / demo1234   (sign in at /admin/login)
- *   photographer  studio@demo.test / demo1234   (sign in at /studio/login)
+ *   superadmin    admin@demo.test  / demo1234   (sign in at /login)
+ *   photographer  studio@demo.test / demo1234   (sign in at /login)
  *   parent        98765 43210 or parent@demo.test / demo1234
  * Photos are generated illustrations (no real people).
  */
@@ -112,8 +112,8 @@ async function main() {
   });
 
   console.log(`Demo data created (${fresh.saved.length} unseen studio photos waiting for the parent).`);
-  console.log(`  Superadmin:   admin@demo.test / ${PASSWORD}    at /admin/login`);
-  console.log(`  Photographer: studio@demo.test / ${PASSWORD}   at /studio/login`);
+  console.log(`  Superadmin:   admin@demo.test / ${PASSWORD}    at /login`);
+  console.log(`  Photographer: studio@demo.test / ${PASSWORD}   at /login`);
   console.log(`  Parent:       98765 43210 (or parent@demo.test) / ${PASSWORD}   at /login`);
   console.log('  Sign up as a parent with mobile 91234 56789 to see waiting photos get claimed.');
 }

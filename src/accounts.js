@@ -3,7 +3,8 @@
 const bcrypt = require('bcryptjs');
 
 const HOME = { parent: '/home', photographer: '/studio', admin: '/admin' };
-const LOGIN = { parent: '/login', photographer: '/studio/login', admin: '/admin/login' };
+// Everyone signs in on the same page; each account then lands on its own home.
+const LOGIN = { parent: '/login', photographer: '/login', admin: '/login' };
 
 function makeAccounts(db) {
   const byEmail = db.prepare('SELECT * FROM users WHERE email = ?');
@@ -36,7 +37,7 @@ function makeAccounts(db) {
     /** Check a password; disabled accounts and other roles never match. */
     verify(ident, password, role) {
       const user = this.find(ident);
-      const ok = user && user.role === role && !user.disabled
+      const ok = user && (!role || user.role === role) && !user.disabled
         && bcrypt.compareSync(String(password || ''), user.password_hash);
       return ok ? user : null;
     },
@@ -97,7 +98,7 @@ function ensureAdminFromEnv(accounts, env, cleanUsername) {
   }
   if (password.length < 8) return 'ADMIN_PASSWORD needs at least 8 characters; no superadmin was created.';
   accounts.create({ name: 'Administrator', username, password, role: 'admin' });
-  return `Created superadmin "${username}" from ADMIN_USERNAME. Sign in at /admin/login.`;
+  return `Created superadmin "${username}" from ADMIN_USERNAME. Sign in at /login.`;
 }
 
 module.exports = { makeAccounts, ensureAdminFromEnv, HOME, LOGIN };

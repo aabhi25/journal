@@ -82,7 +82,7 @@ async function staff(role, extra = {}) {
   const email = `${role}${(counter += 1)}@test.dev`;
   ctx.accounts.create({ name: role === 'admin' ? 'Boss' : 'Sam', email, password: 'staff-pass1', role, ...extra });
   const c = new Client();
-  const res = await c.login(role === 'admin' ? '/admin/login' : '/studio/login', email, 'staff-pass1');
+  const res = await c.login('/login', email, 'staff-pass1');
   assert.equal(res.status, 302, `${role} sign-in`);
   return c;
 }
@@ -167,24 +167,39 @@ test('public site is for parents only', async () => {
   assert.doesNotMatch(landing.text, /studio\/login|admin\/login|role=photographer|I'm a photographer/);
   const register = await c.get('/register');
   assert.doesNotMatch(register.text, /photographer sign-up|invite code/i);
-  for (const url of ['/login', '/studio/login', '/admin/login']) assert.equal((await c.get(url)).status, 200, url);
+  assert.equal((await c.get('/login')).status, 200);
+  for (const url of ['/studio/login', '/admin/login']) assert.equal((await c.get(url)).location, '/login', `${url} moved to /login`);
 });
 
-test('protected areas redirect to their own sign-in page', async () => {
+test('protected areas all redirect to the one sign-in page', async () => {
   const c = new Client();
   assert.match((await c.get('/photos')).location, /^\/login\?next=/);
-  assert.match((await c.get('/studio')).location, /^\/studio\/login\?next=/);
-  assert.match((await c.get('/admin/settings')).location, /^\/admin\/login\?next=/);
+  assert.match((await c.get('/studio')).location, /^\/login\?next=%2Fstudio/);
+  assert.match((await c.get('/admin/settings')).location, /^\/login\?next=%2Fadmin%2Fsettings/);
 });
 
-test('each sign-in page only accepts its own role', async () => {
+test('one sign-in page sends every kind of account to its own home', async () => {
   ctx.accounts.create({ name: 'P', email: 'cam@test.dev', password: 'staff-pass1', role: 'photographer' });
-  const c = new Client();
-  const wrong = await c.login('/login', 'cam@test.dev', 'staff-pass1');
+  ctx.accounts.create({ name: 'B', email: 'boss@test.dev', password: 'staff-pass1', role: 'admin' });
+  const mobile = uniquePhone();
+  ctx.accounts.create({ name: 'F', phone: `+91${mobile}`, password: 'staff-pass1', role: 'parent' });
+
+  assert.equal((await new Client().login('/login', 'cam@test.dev', 'staff-pass1')).location, '/studio');
+  assert.equal((await new Client().login('/login', 'boss@test.dev', 'staff-pass1')).location, '/admin');
+  assert.equal((await new Client().login('/login', mobile, 'staff-pass1')).location, '/home');
+
+  const wrong = await new Client().login('/login', 'cam@test.dev', 'wrong-pass1');
   assert.equal(wrong.status, 401);
   assert.match(wrong.text, /don’t match an account/);
-  assert.equal((await c.login('/admin/login', 'cam@test.dev', 'staff-pass1')).status, 401);
-  assert.equal((await c.login('/studio/login', 'cam@test.dev', 'staff-pass1')).location, '/studio');
+
+  // ?next= only applies when it suits the account: a photographer is never sent to admin pages.
+  const c = new Client();
+  await c.get('/login?next=%2Fadmin%2Fsettings');
+  const res = await c.post('/login', { identifier: 'cam@test.dev', password: 'staff-pass1', next: '/admin/settings' });
+  assert.equal(res.location, '/studio');
+  const b = new Client();
+  await b.get('/login?next=%2Fadmin%2Fsettings');
+  assert.equal((await b.post('/login', { identifier: 'boss@test.dev', password: 'staff-pass1', next: '/admin/settings' })).location, '/admin/settings');
 });
 
 test('forms without a valid CSRF token are rejected', async () => {
@@ -203,7 +218,7 @@ test('superadmin creates a photographer, who must choose a password on first sig
   assert.match(created.text, /\+919811122233/);
 
   const p = new Client();
-  const first = await p.login('/studio/login', '9811122233', temp);
+  const first = await p.login('/login', '9811122233', temp);
   assert.equal(first.location, '/account/password');
   assert.equal((await p.get('/studio')).location, '/account/password', 'blocked until password chosen');
   const same = await (async () => { await p.get('/account/password'); return p.post('/account/password', { password: temp, password_confirm: temp }); })();
@@ -216,8 +231,8 @@ test('superadmin creates a photographer, who must choose a password on first sig
   const row = ctx.accounts.find({ phone: '+919811122233' });
   await admin.get('/admin');
   await admin.post(`/admin/users/${row.id}/toggle`, {});
-  assert.match((await p.get('/studio')).location, /^\/studio\/login/, 'session ends when turned off');
-  assert.equal((await new Client().login('/studio/login', '9811122233', 'my-own-pass1')).status, 401);
+  assert.match((await p.get('/studio')).location, /^\/login\?next=/, 'session ends when turned off');
+  assert.equal((await new Client().login('/login', '9811122233', 'my-own-pass1')).status, 401);
 });
 
 test('photographer creates a family by mobile number; parent signs in with a temporary password', async () => {
@@ -486,16 +501,15 @@ test('create-admin sets up a username superadmin with a chosen password', async 
   assert.ok(!row.password_hash.includes('Chosen'), 'only a hash is stored');
 
   const c = new Client();
-  assert.equal((await c.login('/admin/login', 'TOPBOSS', 'Chosen#pass1')).location, '/admin', 'username is case-insensitive');
-  assert.equal((await new Client().login('/login', 'topboss', 'Chosen#pass1')).status, 401, 'not on the parent page');
-  assert.equal((await new Client().login('/admin/login', 'topboss', 'wrong-pass1')).status, 401);
+  assert.equal((await c.login('/login', 'TOPBOSS', 'Chosen#pass1')).location, '/admin', 'username is case-insensitive');
+  assert.equal((await new Client().login('/login', 'topboss', 'wrong-pass1')).status, 401);
 
   // Running it again updates the password.
   execFileSync(process.execPath, [script, '--username', 'topboss', '--set-password'], {
     env: { ...process.env, DATA_DIR: dataDir, ADMIN_PASSWORD: 'Second#pass2' }, encoding: 'utf8',
   });
-  assert.equal((await new Client().login('/admin/login', 'topboss', 'Chosen#pass1')).status, 401);
-  assert.equal((await new Client().login('/admin/login', 'topboss', 'Second#pass2')).status, 302);
+  assert.equal((await new Client().login('/login', 'topboss', 'Chosen#pass1')).status, 401);
+  assert.equal((await new Client().login('/login', 'topboss', 'Second#pass2')).status, 302);
 });
 
 test('live mode: reload endpoint only exists when turned on; asset links carry a version', async () => {
@@ -527,12 +541,12 @@ test('hosted setup: superadmin from ADMIN_USERNAME / ADMIN_PASSWORD is created o
   assert.equal(ensureAdminFromEnv(a, {}, cleanUsername), null, 'nothing to do without both values');
   assert.match(ensureAdminFromEnv(a, { ADMIN_USERNAME: 'hostboss', ADMIN_PASSWORD: 'short' }, cleanUsername), /at least 8/);
   assert.match(ensureAdminFromEnv(a, { ADMIN_USERNAME: 'HostBoss', ADMIN_PASSWORD: 'Hosted#pass1' }, cleanUsername), /Created superadmin "hostboss"/);
-  assert.equal((await new Client().login('/admin/login', 'hostboss', 'Hosted#pass1')).location, '/admin');
+  assert.equal((await new Client().login('/login', 'hostboss', 'Hosted#pass1')).location, '/admin');
 
   // A later start with a different password leaves the account alone.
   assert.equal(ensureAdminFromEnv(a, { ADMIN_USERNAME: 'hostboss', ADMIN_PASSWORD: 'Other#pass22' }, cleanUsername), null);
-  assert.equal((await new Client().login('/admin/login', 'hostboss', 'Other#pass22')).status, 401);
-  assert.equal((await new Client().login('/admin/login', 'hostboss', 'Hosted#pass1')).status, 302);
+  assert.equal((await new Client().login('/login', 'hostboss', 'Other#pass22')).status, 401);
+  assert.equal((await new Client().login('/login', 'hostboss', 'Hosted#pass1')).status, 302);
   assert.equal((await new Client().get('/healthz')).text, 'ok');
 });
 
@@ -541,7 +555,7 @@ test('superadmin pages use the left sidebar; other roles keep the top bar', asyn
   const { cleanUsername } = require('../src/helpers');
   ensureAdminFromEnv(ctx.accounts, { ADMIN_USERNAME: 'sidebarboss', ADMIN_PASSWORD: 'Sidebar#pass1' }, cleanUsername);
   const c = new Client();
-  await c.login('/admin/login', 'sidebarboss', 'Sidebar#pass1');
+  await c.login('/login', 'sidebarboss', 'Sidebar#pass1');
   for (const url of ['/admin', '/admin/parents', '/admin/settings']) {
     const html = (await c.get(url)).text;
     assert.match(html, /<aside class="sidebar"/, url);
@@ -668,7 +682,7 @@ test('parents sign up and sign in with a mobile number only', async () => {
   const c = new Client();
   const login = await c.get('/login');
   assert.match(login.text, /Mobile number/);
-  assert.match(login.text, /type="tel"/);
+  assert.match(login.text, /placeholder="e.g. 98765 43210"/);
   assert.doesNotMatch(login.text, /e-mail/i);
   const register = await c.get('/register');
   assert.doesNotMatch(register.text, /name="email"|e-mail/i);

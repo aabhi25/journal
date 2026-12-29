@@ -7,16 +7,14 @@
     <input type="hidden" name="_csrf" value="<%= csrfToken %>">
     <input type="hidden" name="next" value="<%= next %>">
     <label><%= page.label %>
-      <input <%- page.tel ? 'type="tel" inputmode="tel"' : '' %> name="identifier" value="<%= form.identifier || '' %>" autocomplete="<%= page.tel ? 'tel' : 'username' %>" autocapitalize="none" spellcheck="false" placeholder="<%= page.placeholder %>" required autofocus>
+      <input name="identifier" value="<%= form.identifier || '' %>" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="<%= page.placeholder %>" required autofocus>
     </label>
     <label>Password <input type="password" name="password" autocomplete="current-password" required></label>
     <button class="btn btn-block">Sign in</button>
   </form>
-  <% if (!page.staff) { %>
-    <p class="muted small center">
-      New here? <a href="/register"><%= signupOpen ? 'Create a family account' : 'Request an invite' %></a><br>
-      Forgot your password? Ask your photographer or <a href="/contact?topic=account">contact us</a>.
-    </p>
-  <% } %>
+  <p class="muted small center">
+    New here? <a href="/register"><%= signupOpen ? 'Create a family account' : 'Request an invite' %></a><br>
+    Forgot your password? <a href="/contact?topic=account">Contact us</a> and we’ll help.
+  </p>
 </section>
 <%- include('../partials/foot') %>

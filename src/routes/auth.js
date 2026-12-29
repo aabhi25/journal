@@ -7,10 +7,22 @@ const { str, cleanPhone, parseIdentifier, safeNext } = require('../helpers');
 const { HOME, LOGIN } = require('../accounts');
 
 // The three sign-in pages. Only the parent one is linked from the public site.
-const LOGIN_PAGES = {
-  parent: { path: LOGIN.parent, heading: 'Welcome back', intro: 'Sign in to see your family’s photos.', staff: false, label: 'Mobile number', placeholder: 'e.g. 98765 43210', tel: true },
-  photographer: { path: LOGIN.photographer, heading: 'Studio sign-in', intro: 'For photographers.', staff: true, label: 'Mobile number or e-mail', placeholder: 'e.g. 98765 43210' },
-  admin: { path: LOGIN.admin, heading: 'Administrator sign-in', intro: 'Little Moments administration.', staff: true, label: 'Username or e-mail', placeholder: '' },
+const LOGIN_PAGE = {
+  path: LOGIN.parent,
+  heading: 'Welcome back',
+  intro: 'Sign in to Little Moments.',
+  label: 'Mobile number',
+  placeholder: 'e.g. 98765 43210',
+};
+
+// Where a page after sign-in may send each kind of account (so ?next= never
+// lands a photographer on an admin page, or a parent on the studio).
+const allowedNext = (path, role) => {
+  if (!path) return false;
+  if (path.startsWith('/account')) return true;
+  if (path.startsWith('/admin')) return role === 'admin';
+  if (path.startsWith('/studio')) return role === 'photographer';
+  return role === 'parent';
 };
 
 module.exports = function authRoutes({ db, settings, accounts, loginAttempts }) {
@@ -29,29 +41,40 @@ module.exports = function authRoutes({ db, settings, accounts, loginAttempts }) 
 
   const cc = () => settings.get('country_code');
 
-  for (const [role, page] of Object.entries(LOGIN_PAGES)) {
-    const render = (res, status, extra) => res.status(status).render('auth/login', {
-      title: page.heading, page, form: {}, error: null, next: '', ...extra,
-    });
+  const page = LOGIN_PAGE;
+  const render = (res, status, extra) => res.status(status).render('auth/login', {
+    title: 'Sign in', page, form: {}, error: null, next: '', ...extra,
+  });
 
-    router.get(page.path, (req, res) => {
-      if (req.user) return res.redirect(HOME[req.user.role]);
-      render(res, 200, { next: safeNext(req.query.next, '') });
-    });
+  router.get(page.path, (req, res) => {
+    if (req.user) return res.redirect(HOME[req.user.role]);
+    render(res, 200, { next: safeNext(req.query.next, '') });
+  });
 
-    router.post(page.path, limiter, (req, res) => {
-      const identifier = str(req.body.identifier, 254);
-      const user = accounts.verify(parseIdentifier(identifier, cc()), req.body.password, role);
-      if (!user) {
-        // Same message whatever went wrong, so the page never reveals which accounts exist.
-        return render(res, 401, {
-          form: { identifier }, error: 'Those details don’t match an account.', next: safeNext(req.body.next, ''),
-        });
-      }
-      req.session.userId = user.id;
-      if (user.must_change_password) return res.redirect('/account/password');
-      res.redirect(safeNext(req.body.next, HOME[role]));
+  router.post(page.path, limiter, (req, res) => {
+    const identifier = str(req.body.identifier, 254);
+    // Mobile numbers, e-mails and usernames are unique across all accounts, so
+    // whatever is typed points to one account, whichever kind it is.
+    const user = accounts.verify(parseIdentifier(identifier, cc()), req.body.password);
+    if (!user) {
+      // Same message whatever went wrong, so the page never reveals which accounts exist.
+      return render(res, 401, {
+        form: { identifier }, error: 'Those details don’t match an account.', next: safeNext(req.body.next, ''),
+      });
+    }
+    req.session.userId = user.id;
+    if (user.must_change_password) return res.redirect('/account/password');
+    const next = safeNext(req.body.next, '');
+    res.redirect(allowedNext(next, user.role) ? next : HOME[user.role]);
+  });
+
+  // The old photographer and administrator sign-in addresses still work.
+  for (const old of ['/studio/login', '/admin/login']) {
+    router.get(old, (req, res) => {
+      const next = safeNext(req.query.next, '');
+      res.redirect(301, next ? `${page.path}?next=${encodeURIComponent(next)}` : page.path);
     });
+    router.post(old, (req, res) => res.redirect(307, page.path));
   }
 
   router.get('/register', (req, res) => {
@@ -104,7 +127,7 @@ module.exports = function authRoutes({ db, settings, accounts, loginAttempts }) 
   router.post('/logout', (req, res) => {
     const role = req.user && req.user.role;
     req.session = null;
-    res.redirect(role && role !== 'parent' ? LOGIN[role] : '/');
+    res.redirect(role && role !== 'parent' ? LOGIN_PAGE.path : '/');
   });
 
   // ---------- Account / password ----------

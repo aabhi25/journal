@@ -7,8 +7,8 @@ The public site is for parents only. **Photographers** and the **superadmin** si
 | Who          | Signs in at      | How the account is made |
 |--------------|------------------|-------------------------|
 | Parent       | `/login`         | They sign up, or a photographer creates the account from their mobile number |
-| Photographer | `/studio/login`  | The superadmin creates it |
-| Superadmin   | `/admin/login`   | `npm run create-admin` on the server (with a username such as `superadmin`) |
+| Photographer | `/login`         | The superadmin creates it |
+| Superadmin   | `/login`         | `npm run create-admin` on the server (with a username such as `superadmin`) |
 
 Everyone can sign in with a **mobile number or e-mail**. Superadmins can also have a **username**. Accounts created by someone else get a **temporary password**, and the person must choose their own the first time they sign in.
 
@@ -24,8 +24,8 @@ Demo accounts (after `npm run seed`), all with password `demo1234`:
 
 | Role         | Sign in at      | With                              |
 |--------------|-----------------|-----------------------------------|
-| Superadmin   | `/admin/login`  | `admin@demo.test`                 |
-| Photographer | `/studio/login` | `studio@demo.test`                |
+| Superadmin   | `/login`        | `admin@demo.test`                 |
+| Photographer | `/login`        | `studio@demo.test`                |
 | Parent       | `/login`        | `98765 43210` or `parent@demo.test` |
 
 The seed also leaves two photos waiting for mobile number `91234 56789`. Sign up as a parent with that number, or create the family from the studio, and the photos show up straight away.
@@ -39,7 +39,7 @@ Run it on the internet so you, photographers and parents can open it in any brow
 3. When asked for **ADMIN_PASSWORD**, type the superadmin password. It's stored in Render, not in the code.
 4. Click **Apply** (Render shows the monthly price first; the persistent disk needs a paid plan).
 
-After a few minutes Render gives you an address like `https://little-moments.onrender.com`. Sign in at `/admin/login` with username `superadmin`. From then on every push to `main` redeploys automatically, and open browser tabs refresh by themselves when the new version is up.
+After a few minutes Render gives you an address like `https://little-moments.onrender.com`. Sign in at `/login` with username `superadmin`. From then on every push to `main` redeploys automatically, and open browser tabs refresh by themselves when the new version is up.
 
 Notes:
 - The database lives on the service's disk (`/var/data`) and survives deploys. Set up Cloudflare R2 in **Settings** so photos are stored there.
@@ -66,7 +66,7 @@ The first time you double-click it, macOS may ask whether to open it: choose **O
 npm run create-admin -- --username superadmin --set-password
 ```
 
-This asks for the password twice (nothing is shown as you type or paste) and creates the account. Sign in at `/admin/login` with the username and that password. Running it again updates the password, which is how you get back in if you forget it.
+This asks for the password twice (nothing is shown as you type or paste) and creates the account. Sign in at `/login` with the username and that password. Running it again updates the password, which is how you get back in if you forget it.
 
 The password is never written to a file or the code, only stored as a secure hash in the database. Alternatives:
 - `--email you@example.com` and/or `--phone 98765 43210` instead of, or as well as, a username.
