@@ -40,36 +40,55 @@
 
 <div class="studio-photos" data-lightbox>
   <% photos.forEach(function (p) { %>
-    <article class="studio-photo card">
+    <article class="studio-photo card" id="photo-<%= p.id %>">
       <a href="/media/<%= p.id %>/display" target="_blank" rel="noopener" data-full="/media/<%= p.id %>/display" data-download="/media/<%= p.id %>/original?download=1" data-caption="<%= p.caption || '' %>"><img src="/media/<%= p.id %>/thumb" alt="<%= p.caption || 'Photo' %>" loading="lazy"></a>
       <div class="studio-meta">
         <span class="small"><%= p.child_name || 'Not tagged' %><% if (p.taken_on) { %> · <%= formatDate(p.taken_on, 'short') %><% } %></span>
         <span class="small <%= p.seen ? 'ok' : 'muted' %>"><%= p.seen ? '✓ Viewed' : 'Not viewed yet' %></span>
       </div>
       <% if (p.caption) { %><p class="small"><%= p.caption %></p><% } %>
-      <details>
-        <summary>Edit</summary>
-        <form method="post" action="/studio/photos/<%= p.id %>" class="form">
-          <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-          <label>Caption <input name="caption" value="<%= p.caption %>" maxlength="500"></label>
-          <% if (children.length) { %>
-            <label>Child
-              <select name="child_id">
-                <option value="">Not tagged</option>
-                <% children.forEach(function (c) { %><option value="<%= c.id %>" <%= p.child_id === c.id ? 'selected' : '' %>><%= c.name %></option><% }) %>
-              </select>
-            </label>
-          <% } %>
-          <label>Date taken <input type="date" name="taken_on" value="<%= p.taken_on || '' %>"></label>
-          <label>Deliver to (mobile or e-mail) <input name="deliver_to" value="<%= p.assigned_to %>" required></label>
-          <button class="btn btn-small">Save</button>
-        </form>
-        <form method="post" action="/studio/photos/<%= p.id %>/delete" data-confirm="Delete this photo? The family will no longer see it.">
-          <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-          <button class="btn btn-danger-ghost btn-small">Delete</button>
-        </form>
-      </details>
+      <a class="btn btn-ghost btn-small photo-edit-btn" href="?edit=<%= p.id %>#photo-<%= p.id %>" data-edit-photo
+         data-id="<%= p.id %>" data-caption="<%= p.caption || '' %>" data-child="<%= p.child_id || '' %>"
+         data-taken="<%= p.taken_on || '' %>" data-deliver="<%= formatPhone(p.assigned_to) %>">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg>Edit
+      </a>
     </article>
   <% }) %>
 </div>
+
+<% const ed = editing || {}; %>
+<dialog class="dialog photo-dialog" id="edit-photo" aria-labelledby="edit-photo-title"<%= editing ? ' data-open-on-load' : '' %>>
+  <div class="dialog-head">
+    <h2 id="edit-photo-title">Edit photo</h2>
+    <button type="button" class="dialog-x" data-close-dialog aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+  </div>
+  <div class="photo-dialog-body">
+    <img class="photo-dialog-img" data-edit-img src="<%= editing ? `/media/${ed.id}/thumb` : '' %>" alt="">
+    <form method="post" action="/studio/photos/<%= ed.id || '' %>" class="form" data-edit-form>
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <label>Caption <span class="opt">optional, shown to the family</span><input name="caption" value="<%= ed.caption || '' %>" maxlength="500" placeholder="e.g. First smile"></label>
+      <div class="row-2">
+        <% if (children.length) { %>
+          <label>Child
+            <select name="child_id">
+              <option value="">Not tagged</option>
+              <% children.forEach(function (c) { %><option value="<%= c.id %>" <%= ed.child_id === c.id ? 'selected' : '' %>><%= c.name %></option><% }) %>
+            </select>
+          </label>
+        <% } %>
+        <label>Date taken <input type="date" name="taken_on" value="<%= ed.taken_on || '' %>"></label>
+      </div>
+      <label>Family <span class="opt">mobile number or e-mail; change it to move the photo to another family</span><input name="deliver_to" value="<%= formatPhone(ed.assigned_to || identifier) %>" required></label>
+      <div class="dialog-actions photo-dialog-actions">
+        <button type="submit" class="btn btn-danger-ghost" form="delete-photo-form">Delete photo</button>
+        <span class="spacer"></span>
+        <button type="button" class="btn btn-ghost" data-close-dialog>Cancel</button>
+        <button class="btn">Save changes</button>
+      </div>
+    </form>
+    <form method="post" action="/studio/photos/<%= ed.id || '' %>/delete" id="delete-photo-form" data-delete-form data-confirm="Delete this photo? The family will no longer see it. This can’t be undone.">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+    </form>
+  </div>
+</dialog>
 <%- include('../partials/foot') %>

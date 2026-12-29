@@ -490,7 +490,7 @@ test('moving a photo to another family detaches it from the old one', async () =
   await a.registerParent({ name: 'A', phone: aPhone });
   await studio.get('/studio');
   await studio.upload('/studio/upload', { client: aPhone }, [photo()]);
-  const pid = (await studio.get(`/studio/clients/${encodeURIComponent(`+91${aPhone}`)}`)).text.match(/action="\/studio\/photos\/(\d+)"/)[1];
+  const pid = (await studio.get(`/studio/clients/${encodeURIComponent(`+91${aPhone}`)}`)).text.match(/id="photo-(\d+)"/)[1];
 
   await a.get('/journals/new');
   const jid = (await a.post('/journals', { title: 'Book' })).location.split('/').pop();

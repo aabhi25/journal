@@ -410,6 +410,8 @@ module.exports = function studioRoutes(ctx) {
       children: parent ? q.childrenOf.all(parent.id) : [],
       albums: q.familyAlbums.all(req.user.id, req.user.id, identifier).map((a) => ({ ...a, url: albumUrl(req, a) })),
       photos,
+      // ?edit=<id> opens the Edit photo pop-up on load (the link behind the Edit button when scripts are off).
+      editing: photos.find((p) => p.id === Number(req.query.edit)) || null,
     });
   });
 
@@ -439,7 +441,7 @@ module.exports = function studioRoutes(ctx) {
       });
     })();
     req.flash('success', moved ? `Photo moved to ${client.parent ? client.parent.name : client.assignedTo}.` : 'Photo updated.');
-    res.redirect(clientUrl(client.assignedTo));
+    res.redirect(`${clientUrl(client.assignedTo)}${moved ? '' : `#photo-${photo.id}`}`);
   });
 
   router.post('/studio/photos/:id/delete', photographer, (req, res, next) => {

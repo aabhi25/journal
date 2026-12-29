@@ -1044,3 +1044,19 @@ html.lb-open { overflow: hidden; }
 }
 [data-lightbox] a[data-full] { cursor: zoom-in; }
 a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
+
+/* ----- Edit photo pop-up ----- */
+.photo-edit-btn { align-self: flex-start; margin-top: auto; }
+.photo-edit-btn svg { width: 14px; height: 14px; }
+.photo-dialog { width: min(720px, calc(100vw - 2rem)); }
+.photo-dialog-body { display: grid; grid-template-columns: 170px minmax(0, 1fr); gap: 1.4rem; align-items: start; }
+.photo-dialog-img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 14px; background: var(--tint); }
+.photo-dialog-actions { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
+.photo-dialog-actions .spacer { flex: 1; }
+#delete-photo-form { display: none; }
+.studio-photo:target { animation: photo-flash 2s var(--ease); }
+@keyframes photo-flash { 0%, 40% { box-shadow: 0 0 0 3px var(--accent); } 100% { box-shadow: var(--shadow); } }
+@media (max-width: 600px) {
+  .photo-dialog-body { grid-template-columns: 1fr; }
+  .photo-dialog-img { max-height: 200px; }
+}

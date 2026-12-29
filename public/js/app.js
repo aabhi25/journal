@@ -811,10 +811,31 @@
       if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) d.close();
     });
     d.addEventListener('close', () => {
-      if (/[?&]add=1/.test(location.search)) history.replaceState(null, '', location.pathname);
+      if (/[?&](add|edit)=/.test(location.search)) history.replaceState(null, '', location.pathname + location.hash);
     });
     if (d.hasAttribute('data-open-on-load') && typeof d.showModal === 'function') d.showModal();
   });
+
+  // ----- Photographer: one Edit photo pop-up, filled in from the photo whose Edit button was clicked -----
+  const photoDialog = $('#edit-photo');
+  if (photoDialog && typeof photoDialog.showModal === 'function') {
+    const form = $('[data-edit-form]', photoDialog);
+    const del = $('[data-delete-form]', photoDialog);
+    const img = $('[data-edit-img]', photoDialog);
+    $$('[data-edit-photo]').forEach((btn) => btn.addEventListener('click', (e) => {
+      e.preventDefault();
+      const { id, caption, child, taken, deliver } = btn.dataset;
+      form.action = `/studio/photos/${id}`;
+      del.action = `/studio/photos/${id}/delete`;
+      img.src = `/media/${id}/thumb`;
+      form.elements.caption.value = caption || '';
+      if (form.elements.child_id) form.elements.child_id.value = child || '';
+      form.elements.taken_on.value = taken || '';
+      form.elements.deliver_to.value = deliver || '';
+      photoDialog.showModal();
+      form.elements.caption.focus();
+    }));
+  }
 
   // ----- Landing: the memory book turns its own pages -----
   const fb = $('[data-flipbook]');
