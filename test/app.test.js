@@ -436,6 +436,58 @@ test('album page: edit in place, tag several photos at once, add a child, delete
   assert.equal(last.location, '/studio/albums', 'an emptied album goes back to the album list');
 });
 
+test('albums: add more photos to an existing album, and rename it', async () => {
+  const studio = await staff('photographer');
+  const mobile = uniquePhone();
+  await studio.get('/studio');
+  await studio.post('/studio/families', { name: 'Mira', phone: mobile, children: 'Avi' });
+  await studio.get('/studio/upload');
+  const up = await studio.upload('/studio/upload', { client: mobile, caption: 'Day one' }, [photo('a.jpg')]);
+  const albumId = Number(up.location.split('/').pop());
+  const page = await studio.get(up.location);
+  assert.match(page.text, /href="\/studio\/upload\?album=\d+"/);
+  assert.match(page.text, /id="rename-album"/);
+
+  // The upload page offers to add to this album, not to start a new one.
+  const addPage = await studio.get(`/studio/upload?album=${albumId}`);
+  assert.match(addPage.text, /Add photos to “Day one”/);
+  assert.match(addPage.text, /data-album-more="\/studio\/albums\/\d+\/more"/);
+  assert.doesNotMatch(addPage.text, /name="caption"/);
+
+  // Background uploader: continue the album, send a photo, finish.
+  const avi = ctx.db.prepare("SELECT id FROM children WHERE name = 'Avi' ORDER BY id DESC").get().id;
+  const more = JSON.parse((await studio.post(`/studio/albums/${albumId}/more`, { child_id: String(avi) })).text);
+  assert.equal(more.id, albumId);
+  assert.equal(more.title, 'Day one');
+  const body = new FormData();
+  body.append('key', 'b2:0:b.jpg');
+  body.append('photo', new Blob([jpeg], { type: 'image/jpeg' }), 'b.jpg');
+  const sent = await fetch(base + more.photosUrl, { method: 'POST', body, headers: { cookie: studio.cookieHeader(), 'x-csrf-token': studio.csrf } });
+  assert.equal(sent.status, 200);
+  const done = JSON.parse((await studio.post(more.doneUrl, { mode: 'more', added: '1' })).text);
+  assert.equal(done.next, `/studio/albums/${albumId}`);
+  assert.match((await studio.get(done.next)).text, /1 photo added to the album\./);
+
+  // Without scripts, the album id in the form does the same.
+  await studio.get(`/studio/upload?album=${albumId}`);
+  const plain = await studio.upload('/studio/upload', { album: String(albumId) }, [photo('c.jpg')]);
+  assert.equal(plain.location, `/studio/albums/${albumId}`);
+  const rows = ctx.db.prepare('SELECT child_id FROM photos WHERE album_id = ? ORDER BY id').all(albumId);
+  assert.equal(rows.length, 3, 'all photos are in the one album');
+  assert.equal(rows[1].child_id, avi, 'the new photos get the child chosen for them');
+  assert.equal(ctx.db.prepare('SELECT COUNT(*) n FROM albums WHERE photographer_id = (SELECT photographer_id FROM albums WHERE id = ?)').get(albumId).n, 1, 'no new album was made');
+
+  // Rename.
+  await studio.get(`/studio/albums/${albumId}`);
+  assert.equal((await studio.post(`/studio/albums/${albumId}/rename`, { title: '  ' })).location, `/studio/albums/${albumId}?rename=1`);
+  await studio.post(`/studio/albums/${albumId}/rename`, { title: 'Newborn shoot' });
+  assert.equal(ctx.db.prepare('SELECT title FROM albums WHERE id = ?').get(albumId).title, 'Newborn shoot');
+  const other = await staff('photographer');
+  await other.get('/studio');
+  assert.equal((await other.post(`/studio/albums/${albumId}/rename`, { title: 'Hijack' })).status, 404);
+  assert.equal((await other.post(`/studio/albums/${albumId}/more`, {})).status, 404);
+});
+
 test('parents sign up with a mobile number and receive photos waiting for it; sign-up can be turned off', async () => {
   const studio = await staff('photographer');
   const mobile = uniquePhone();

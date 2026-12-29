@@ -6,7 +6,31 @@
     <h1><%= album.title %></h1>
     <p class="muted">For <a href="/studio/clients/<%= encodeURIComponent(family) %>"><%= who %></a> · <%= album.photo_count %> photo<%= album.photo_count === 1 ? '' : 's' %> · <%= formatDate(album.created_at, 'short') %></p>
   </div>
+  <div class="actions">
+    <a class="btn" href="/studio/upload?album=<%= album.id %>">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Add more photos
+    </a>
+    <a class="btn btn-ghost" href="?rename=1" data-open-dialog="#rename-album">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg>Rename
+    </a>
+  </div>
 </div>
+
+<dialog class="dialog" id="rename-album" aria-labelledby="rename-album-title"<%= renaming ? ' data-open-on-load' : '' %>>
+  <div class="dialog-head">
+    <h2 id="rename-album-title">Rename album</h2>
+    <button type="button" class="dialog-x" data-close-dialog aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+  </div>
+  <p class="muted small">The family sees this name on the album. The link stays the same.</p>
+  <form method="post" action="/studio/albums/<%= album.id %>/rename" class="form">
+    <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+    <label>Album name <input name="title" value="<%= album.title %>" maxlength="120" required autofocus></label>
+    <div class="dialog-actions">
+      <button type="button" class="btn btn-ghost" data-close-dialog>Cancel</button>
+      <button class="btn">Save name</button>
+    </div>
+  </form>
+</dialog>
 
 <section class="card share-card">
   <div class="share-head">

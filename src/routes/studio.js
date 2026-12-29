@@ -20,6 +20,8 @@ module.exports = function studioRoutes(ctx) {
     childrenOf: db.prepare('SELECT id, name, birthdate FROM children WHERE parent_id = ? ORDER BY birthdate, name'),
     childOf: db.prepare('SELECT id FROM children WHERE id = ? AND parent_id = ?'),
     tagPhoto: db.prepare('UPDATE photos SET child_id = ? WHERE id = ? AND uploaded_by = ?'),
+    renameAlbum: db.prepare('UPDATE albums SET title = ? WHERE id = ? AND photographer_id = ?'),
+    albumDefaults: db.prepare('UPDATE albums SET child_id = ?, taken_on = ? WHERE id = ? AND photographer_id = ?'),
     addChild: db.prepare('INSERT INTO children (parent_id, name) VALUES (?, ?)'),
     deliveries: db.prepare(`
       SELECT p.assigned_to AS identifier, MAX(u.name) AS parent_name, MAX(p.parent_id) AS parent_id,
@@ -245,8 +247,13 @@ module.exports = function studioRoutes(ctx) {
     const wanted = str(req.query.client, 254);
     const ident = wanted ? parseIdentifier(wanted, cc()) : null;
     const known = ident && list.find((f) => f.identifier === ident.value || f.identifier === wanted);
+    const addTo = req.query.album ? q.album.get(Number(req.query.album) || 0, req.user.id) : null;
+    const addToParent = addTo ? resolveClient(addTo.family || addTo.assigned_to).parent : null;
     res.render('studio/upload', {
-      title: 'Upload photos',
+      title: addTo ? `Add photos to ${addTo.title}` : 'Upload photos',
+      addTo,
+      addToFamily: addTo ? (addToParent ? addToParent.name : formatPhone(addTo.family || addTo.assigned_to)) : '',
+      addToChildren: addToParent ? q.childrenOf.all(addToParent.id) : [],
       maxFileMb: MAX_FILE_MB,
       families: list,
       selected: known ? known.identifier : (wanted ? OTHER : ''),
@@ -257,11 +264,13 @@ module.exports = function studioRoutes(ctx) {
 
   router.post('/studio/upload', photographer, receivePhotos(storage), verifyCsrf(storage), async (req, res, next) => {
     try {
-      const raw = req.body.client === OTHER ? str(req.body.client_other, 254) : str(req.body.client, 254);
+      const target = req.body.album ? q.ownAlbum.get(Number(req.body.album) || 0, req.user.id) : null;
+      const raw = target ? target.assigned_to
+        : (req.body.client === OTHER ? str(req.body.client_other, 254) : str(req.body.client, 254));
       const back = (type, message) => {
         storage.discardTemp(req.files);
         req.flash(type, message);
-        res.redirect(`/studio/upload${raw ? `?client=${encodeURIComponent(raw)}` : ''}`);
+        res.redirect(target ? `/studio/upload?album=${target.id}` : `/studio/upload${raw ? `?client=${encodeURIComponent(raw)}` : ''}`);
       };
       if (req.uploadError) return back('error', req.uploadError);
       const client = resolveClient(raw);
@@ -287,6 +296,11 @@ module.exports = function studioRoutes(ctx) {
         return res.redirect(`/studio/upload?client=${encodeURIComponent(raw)}`);
       }
 
+      if (target) {
+        db.transaction(() => result.saved.forEach((id) => q.setAlbum.run(target.id, id, req.user.id)))();
+        req.flash(summary.type, `${summary.message.replace('uploaded.', 'added to the album.')}`);
+        return res.redirect(`/studio/albums/${target.id}`);
+      }
       const title = caption || `Photos from ${req.user.studio_name || req.user.name}`;
       const albumId = db.transaction(() => {
         const { lastInsertRowid } = q.insertAlbum.run(crypto.randomBytes(12).toString('base64url'), req.user.id, client.assignedTo, title.slice(0, 120));
@@ -324,6 +338,34 @@ module.exports = function studioRoutes(ctx) {
       photosUrl: `/studio/albums/${id}/photos`,
       doneUrl: `/studio/albums/${id}/done`,
     });
+  });
+
+  router.post('/studio/albums/:id/more', photographer, (req, res) => {
+    const album = q.album.get(Number(req.params.id) || 0, req.user.id);
+    if (!album) return res.status(404).json({ error: 'This album no longer exists.' });
+    const client = resolveClient(album.family || album.assigned_to);
+    if (client.error) return res.status(400).json({ error: client.error });
+    let childId = intOrNull(req.body.child_id);
+    if (childId && !(client.parent && q.childOf.get(childId, client.parent.id))) childId = null;
+    // These apply to the photos sent next, like the choices made when the album was started.
+    q.albumDefaults.run(childId, cleanDate(req.body.taken_on), album.id, req.user.id);
+    res.json({
+      id: album.id,
+      title: album.title,
+      family: client.parent ? client.parent.name : formatPhone(client.assignedTo),
+      photosUrl: `/studio/albums/${album.id}/photos`,
+      doneUrl: `/studio/albums/${album.id}/done`,
+    });
+  });
+
+  router.post('/studio/albums/:id/rename', photographer, (req, res, next) => {
+    const album = q.ownAlbum.get(Number(req.params.id) || 0, req.user.id);
+    if (!album) return next();
+    const title = str(req.body.title, 120);
+    if (!title) { req.flash('error', 'Give the album a name.'); return res.redirect(`/studio/albums/${album.id}?rename=1`); }
+    q.renameAlbum.run(title, album.id, req.user.id);
+    req.flash('success', 'Album renamed.');
+    res.redirect(`/studio/albums/${album.id}`);
   });
 
   router.post('/studio/albums/:id/photos', photographer, receiveOnePhoto(storage), verifyCsrf(storage), async (req, res, next) => {
@@ -378,6 +420,13 @@ module.exports = function studioRoutes(ctx) {
     const album = q.album.get(Number(req.params.id) || 0, req.user.id);
     if (!album) return res.status(404).json({ error: 'This album no longer exists.' });
     const failed = Math.min(100000, Math.max(0, Number(req.body.failed) || 0));
+    if (req.body.mode === 'more') {
+      const added = Math.min(100000, Math.max(0, Number(req.body.added) || 0));
+      const parts = [added ? `${added} photo${added === 1 ? '' : 's'} added to the album.` : 'No photos were added.'];
+      if (failed) parts.push(`${failed} couldn’t be uploaded.`);
+      req.flash(failed || !added ? (added ? 'warning' : 'error') : 'success', parts.join(' '));
+      return res.json({ next: `/studio/albums/${album.id}` });
+    }
     if (!album.photo_count) {
       q.dropAlbumIfEmpty.run(album.id, req.user.id);
       req.flash('error', 'No photos were uploaded, so no album was made.');
@@ -415,6 +464,7 @@ module.exports = function studioRoutes(ctx) {
       photos,
       children: parent ? q.childrenOf.all(parent.id) : [],
       editing: photos.find((p) => p.id === Number(req.query.edit)) || null,
+      renaming: Boolean(req.query.rename),
       back: `/studio/albums/${album.id}`,
     });
   });

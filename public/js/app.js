@@ -413,7 +413,12 @@
         const res = await fetch(job.album.doneUrl, {
           method: 'POST',
           headers: { 'content-type': 'application/x-www-form-urlencoded', Accept: 'application/json' },
-          body: new URLSearchParams({ _csrf: csrf, failed: String(failed) }),
+          body: new URLSearchParams({
+          _csrf: csrf,
+          failed: String(failed),
+          added: String(job.items.filter((it) => it.state === 'done').length),
+          mode: bulkForm.dataset.albumMore ? 'more' : 'new',
+        }),
         });
         const data = await res.json();
         location.href = data.next || `/studio/albums/${job.album.id}`;
@@ -488,7 +493,7 @@
       ui.done.hidden = true;
       ui.actions.hidden = false;
       ui.eyebrow.textContent = 'Uploading';
-      ui.title.textContent = `Uploading to ${job.album.family}`;
+      ui.title.textContent = job.album.title ? `Adding to “${job.album.title}”` : `Uploading to ${job.album.family}`;
       ui.note.hidden = false;
       startGuard();
       wake.on();
@@ -507,24 +512,26 @@
         return;
       }
       const btn = $('[data-submit]', bulkForm);
+      const btnLabel = btn.textContent;
+      const batch = Date.now().toString(36); // keeps retries of this upload apart from earlier uploads to the album
       btn.disabled = true;
       btn.textContent = 'Starting…';
       const fields = new URLSearchParams();
       for (const [k, v] of new FormData(bulkForm)) if (typeof v === 'string') fields.append(k, v);
       let album;
       try {
-        const res = await fetch('/studio/albums', { method: 'POST', body: fields, headers: { Accept: 'application/json' } });
+        const res = await fetch(bulkForm.dataset.albumMore || '/studio/albums', { method: 'POST', body: fields, headers: { Accept: 'application/json' } });
         album = await res.json().catch(() => ({ error: 'You were signed out. Please sign in again.' }));
         if (!res.ok || album.error) throw new Error(album.error || 'The upload couldn’t start.');
       } catch (err) {
         btn.disabled = false;
-        btn.textContent = 'Upload and create link';
+        btn.textContent = btnLabel;
         showPopup({ message: `${err.message.includes('fetch') ? 'Couldn’t reach the server. Check the internet connection and try again.' : err.message}`, alertOnly: true, ok: 'OK' });
         return;
       }
 
       const items = files.map((file, i) => ({
-        file, key: `${i}:${file.name}:${file.size}:${file.lastModified}`, state: 'queued', loaded: 0, tries: 0, error: null, xhr: null,
+        file, key: `${batch}:${i}:${file.name}:${file.size}:${file.lastModified}`, state: 'queued', loaded: 0, tries: 0, error: null, xhr: null,
       }));
       items.forEach((it) => {
         if (it.file.size > maxBytes) settle(it, 'failed', `is larger than ${bulkForm.dataset.maxMb} MB`);
@@ -536,7 +543,7 @@
       $$('.notice').forEach((n) => { n.hidden = true; });
       panel.hidden = false;
       ui.eyebrow.textContent = 'Uploading';
-      ui.title.textContent = `Uploading to ${album.family}`;
+      ui.title.textContent = album.title ? `Adding to “${album.title}”` : `Uploading to ${album.family}`;
       panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
       startGuard();
       wake.on();
@@ -812,7 +819,7 @@
       if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) d.close();
     });
     d.addEventListener('close', () => {
-      if (/[?&](add|edit)=/.test(location.search)) history.replaceState(null, '', location.pathname + location.hash);
+      if (/[?&](add|edit|rename)=/.test(location.search)) history.replaceState(null, '', location.pathname + location.hash);
     });
     if (d.hasAttribute('data-open-on-load') && typeof d.showModal === 'function') d.showModal();
   });

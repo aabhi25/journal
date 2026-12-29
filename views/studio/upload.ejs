@@ -1,8 +1,17 @@
 <%- include('../partials/head') %>
+<% if (addTo) { %>
+  <p class="crumbs"><a href="/studio/albums/<%= addTo.id %>">← <%= addTo.title %></a></p>
+  <div class="page-head">
+    <div>
+      <h1>Add photos to “<%= addTo.title %>”</h1>
+      <p class="muted">For <%= addToFamily %> · <%= addTo.photo_count %> photo<%= addTo.photo_count === 1 ? '' : 's' %> already in it. New photos join the same album and link, so there’s nothing new to send.</p>
+    </div>
+  </div>
+<% } else { %>
 <div class="page-head">
   <div>
     <h1>Upload photos</h1>
-    <p class="muted">Every upload becomes an album with its own link to share with the family.</p>
+    <p class="muted">Every upload becomes an album with its own link to share with the family. To add to an album you already made, open it and choose Add more photos.</p>
   </div>
 </div>
 
@@ -12,10 +21,37 @@
     <a class="btn btn-small" href="/studio?add=1">Add a family</a>
   </div>
 <% } %>
+<% } %>
 
-<form method="post" action="/studio/upload" enctype="multipart/form-data" class="form upload-flow" data-upload-form data-studio-upload data-max-mb="<%= maxFileMb %>">
+<form method="post" action="/studio/upload" enctype="multipart/form-data" class="form upload-flow" data-upload-form data-studio-upload data-max-mb="<%= maxFileMb %>"<% if (addTo) { %> data-album-more="/studio/albums/<%= addTo.id %>/more"<% } %>>
   <input type="hidden" name="_csrf" value="<%= csrfToken %>">
 
+  <% if (addTo) { %>
+  <input type="hidden" name="album" value="<%= addTo.id %>">
+  <section class="card flow-card">
+    <div class="flow-head"><span class="step-num">1</span><h2>Tag the new photos <span class="opt">optional</span></h2></div>
+    <div class="row-2">
+      <label>Child
+        <select name="child_id" <%= addToChildren.length ? '' : 'disabled' %>>
+          <option value="">Not tagged</option>
+          <% addToChildren.forEach(function (c) { %><option value="<%= c.id %>"><%= c.name %></option><% }) %>
+        </select>
+      </label>
+      <label>Date taken <input type="date" name="taken_on"></label>
+    </div>
+    <p class="muted small">You can also tag photos afterwards, several at once, from the album page.</p>
+  </section>
+
+  <section class="card flow-card">
+    <div class="flow-head"><span class="step-num">2</span><h2>Add the photos</h2></div>
+    <%- include('../partials/upload-field', { uploadNote: `Select as many as you like · JPEG, PNG, WebP, GIF or AVIF · up to ${maxFileMb} MB each` }) %>
+  </section>
+
+  <div class="flow-submit">
+    <p class="muted small">Photos upload in the background, then you’re taken back to the album.</p>
+    <button class="btn" data-submit>Add to album</button>
+  </div>
+  <% } else { %>
   <section class="card flow-card">
     <div class="flow-head"><span class="step-num">1</span><h2>Who are these photos for?</h2></div>
     <label>Family
@@ -51,6 +87,7 @@
     <p class="muted small"><span class="step-num step-num-sm">3</span> Photos upload in the background. Then you’ll get a link to send them.</p>
     <button class="btn" data-submit>Upload and create link</button>
   </div>
+  <% } %>
 </form>
 
 <section class="card upload-panel" data-upload-panel hidden>
